@@ -1,6 +1,6 @@
-# hacksussex2026
+# Green Field
 
-we are winning hacksussex with this nature project
+GreenField is a full stack IoT platform that combines real-time weather data and live monitoring of soil moisture levels and light to calculate the exact volume of water needed for specific crops.
 
-doc
-https://docs.google.com/document/d/1v-tMR8CFm0ZK42LjBXOMZ2H-3_nDr7x-Co_qBWk2_Jk/edit?tab=t.0
+# DevPost
+[https://hacksussex-2026.devpost.com/](https://devpost.com/software/greenfield)
