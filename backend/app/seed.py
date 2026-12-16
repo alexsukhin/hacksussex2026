@@ -32,12 +32,14 @@ DEMO_FIELDS = [
 def prepare() -> None:
     Base.metadata.create_all(engine)
     with SessionLocal() as db:
-        if db.scalar(select(Plot).limit(1)):
-            return
-        if DEMO:
+        empty = db.scalar(select(Plot).limit(1)) is None
+        if DEMO and empty:
             seed_demo(db)
-        else:
-            db.add_all(Plot(position=i, name=f"Field {i}") for i in range(1, 10))
+        elif not DEMO:
+            if empty:
+                db.add_all(Plot(position=i, name=f"Field {i}") for i in range(1, 10))
+            if db.get(Farm, 1) is None:
+                db.add(Farm(id=1))
         db.commit()
 
 
@@ -60,7 +62,7 @@ def seed_demo(db) -> None:
                 )
             )
     names = ("position", "name", "crop", "soil", "area_ha", "planted_on")
-    plots = [Plot(**dict(zip(names, values))) for values in DEMO_FIELDS]
+    plots = [Plot(**dict(zip(names, values, strict=True))) for values in DEMO_FIELDS]
     db.add_all(plots)
     db.flush()
 

@@ -35,6 +35,8 @@ def options():
         "first_day": DEMO_START if config.DEMO else None,
         "last_day": DEMO_END if config.DEMO else None,
         "opens_on": DEMO_OPENS_ON if config.DEMO else date.today(),
+        "water_price_per_m3": config.WATER_PRICE_PER_M3,
+        "pump_kwh_per_m3": config.PUMP_KWH_PER_M3,
         "crops": {k: c.label for k, c in CROPS.items()},
         "soils": {k: label for k, (label, _) in SOILS.items()},
     }
@@ -45,19 +47,20 @@ def get_farm_day(on: date | None = None, db: Session = Depends(get_db)):
     if config.DEMO:
         day = min(max(on or DEMO_OPENS_ON, DEMO_START), DEMO_END)
         return {**farm_view(db, day, end_of(day)), "weather_problem": None}
-    problem = None
+    farm, problem = get_farm(db), None
     try:
-        weather.refresh(db, get_farm(db), date.today())
+        weather.refresh(db, farm)
     except weather.WeatherUnavailable as error:
-        problem = f"{error}, so the forecast may be out of date."
+        result = "the forecast may be out of date" if farm.weather_fetched_at else "there is no forecast yet"
+        problem = f"{error}, so {result}. GreenField will keep trying."
     return {**farm_view(db, date.today(), utcnow()), "weather_problem": problem}
 
 
 @router.get("/season")
-def get_season(on: date | None = None, days: int = Query(90, ge=7, le=366), db: Session = Depends(get_db)):
+def get_season(on: date | None = None, days: int = Query(366, ge=7, le=366), db: Session = Depends(get_db)):
     if config.DEMO:
         end = min(max(on or DEMO_OPENS_ON, DEMO_START), DEMO_END)
-        return season_view(db, DEMO_START, end)
+        return season_view(db, max(DEMO_START, end - timedelta(days=days - 1)), end)
     end = date.today()
     return season_view(db, end - timedelta(days=days - 1), end)
 

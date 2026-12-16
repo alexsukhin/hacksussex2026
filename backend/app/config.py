@@ -10,7 +10,7 @@ DEMO = os.getenv("GREENFIELD_MODE", "demo") != "live"
 
 # The demo never touches a real database, whatever DATABASE_URL says.
 DATABASE_URL = (
-    "sqlite://" if DEMO else os.getenv("DATABASE_URL") or f"sqlite:///{(ROOT / 'greenfield.db').as_posix()}"
+    "sqlite:///file:greenfield-demo?mode=memory&cache=shared&uri=true" if DEMO else os.getenv("DATABASE_URL") or f"sqlite:///{(ROOT / 'greenfield.db').as_posix()}"
 )
 
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
@@ -21,6 +21,7 @@ def optional_number(name: str) -> float | None:
     return float(value) if value else None
 
 
-WATER_PRICE_PER_M3 = optional_number("WATER_PRICE_PER_M3")
-PUMP_KWH_PER_M3 = optional_number("PUMP_KWH_PER_M3")
+# Every farm pays different rates, so live mode has none until they are set. The demo's are examples.
+WATER_PRICE_PER_M3 = 0.50 if DEMO else optional_number("WATER_PRICE_PER_M3")
+PUMP_KWH_PER_M3 = 0.40 if DEMO else optional_number("PUMP_KWH_PER_M3")
 ALERT_COOLDOWN_HOURS = optional_number("ALERT_COOLDOWN_HOURS") or 12

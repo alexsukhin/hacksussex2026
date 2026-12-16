@@ -1,5 +1,6 @@
 """Daily weather from Open-Meteo, which needs no key. https://open-meteo.com/en/docs"""
 from datetime import date, timedelta
+from threading import Lock
 
 import httpx
 from sqlalchemy import delete
@@ -9,6 +10,7 @@ from app.models import Farm, WeatherDay, utcnow
 from app.services.agronomy import Weather
 
 REFRESH_AFTER = timedelta(hours=1)
+refreshing = Lock()  # two open pages must not both save the same forecast
 FIELDS = {
     "t_max": "temperature_2m_max",
     "t_min": "temperature_2m_min",
@@ -32,7 +34,13 @@ def _get(url: str, params: dict) -> dict:
     return response.json()
 
 
-def refresh(db: Session, farm: Farm, today: date) -> None:
+def refresh(db: Session, farm: Farm) -> None:
+    with refreshing:
+        db.refresh(farm)
+        _refresh(db, farm)
+
+
+def _refresh(db: Session, farm: Farm) -> None:
     if farm.lat is None or (farm.weather_fetched_at and utcnow() - farm.weather_fetched_at < REFRESH_AFTER):
         return
     try:
@@ -54,7 +62,7 @@ def refresh(db: Session, farm: Farm, today: date) -> None:
         raise WeatherUnavailable("Open-Meteo did not answer") from error
 
     for i, day in enumerate(days):
-        db.merge(WeatherDay(day=day, is_forecast=day >= today, **{k: v[i] for k, v in columns.items()}))
+        db.merge(WeatherDay(day=day, **{k: v[i] for k, v in columns.items()}))
     farm.elevation = data.get("elevation", farm.elevation or 0)
     farm.weather_fetched_at = utcnow()
     db.commit()

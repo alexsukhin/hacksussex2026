@@ -17,6 +17,9 @@ SPRINKLER_EFFICIENCY = 0.75
 SMALLEST_PASS_MM = 5
 LARGEST_PASS_MM = 30
 
+# Our choice, in percent of field capacity. A little over 100 is normal sensor noise after rain.
+TOO_WET = 110
+
 # Our choice. Young roots are shallower, but they also draw on moist soil just below them.
 STARTING_ROOT_DEPTH_M = 0.3
 
@@ -154,6 +157,19 @@ def effective_rain(rain: float, et0: float) -> float:
     return rain if rain >= 0.2 * et0 else 0.0
 
 
+def stress_limit(crop: Crop, usable: float, use_today: float) -> float:
+    """How short of full the soil can get before the crop suffers, in mm."""
+    p = min(0.8, max(0.1, crop.p + 0.04 * (5 - use_today)))  # Table 22, footnote 2
+    return p * usable  # eq. 83
+
+
+def has_enough_water(crop: Crop, soil: str, age: int, moisture: float, et0: float) -> bool:
+    """Neither short enough to suffer nor too wet, at the time of the reading."""
+    usable = usable_water(crop, soil, age)
+    short = (1 - moisture / 100) * usable
+    return moisture <= TOO_WET and short <= stress_limit(crop, usable, et0 * crop_coefficient(crop, age))
+
+
 @dataclass(frozen=True)
 class Advice:
     action: str  # water, fine or wet
@@ -186,11 +202,10 @@ def advise(crop: Crop, soil: str, age: int, moisture: float, forecast: list[tupl
     use_today = et0 * kc
     rain = sum(effective_rain(r, e) for e, r in forecast)
 
-    p = min(0.8, max(0.1, crop.p + 0.04 * (5 - use_today)))  # Table 22, footnote 2
-    limit = p * usable  # eq. 83
+    limit = stress_limit(crop, usable, use_today)
     tonight = short + use_today - effective_rain(forecast[0][1], et0)
 
-    wet = moisture > 110
+    wet = moisture > TOO_WET
     reaches_limit = not wet and tonight > limit
     need = max(0.0, short - rain)  # fill the soil but leave room for the rain
     due = reaches_limit and need >= SMALLEST_PASS_MM

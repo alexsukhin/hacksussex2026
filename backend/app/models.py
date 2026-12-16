@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, Uuid
+from sqlalchemy import Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, Uuid
 
 from app.database import Base
 
@@ -53,7 +53,6 @@ class WeatherDay(Base):
     wind_10m = Column(Float)
     solar = Column(Float)
     rain = Column(Float)
-    is_forecast = Column(Boolean, nullable=False, default=False)
 
 
 class Farm(Base):

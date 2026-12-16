@@ -47,8 +47,13 @@ def main():
         print(issue_key_for_field(args.new_key))
         return
 
+    import faulthandler
+
     import uvicorn
 
+    faulthandler.enable()  # if Python itself crashes, say where. Uvicorn prints every other unhandled error
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        print("Warning: there is no login. Anyone who can reach this computer on the network can see and edit it.")
     print(f"GreenField ({'live' if args.live else 'demo'}) is at http://{args.host}:{args.port}")
     uvicorn.run("app.main:app", host=args.host, port=args.port, log_level="warning")
 

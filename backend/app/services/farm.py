@@ -14,12 +14,7 @@ STALE_AFTER = timedelta(hours=26)
 
 
 def get_farm(db: Session) -> Farm:
-    farm = db.get(Farm, 1)
-    if farm is None:
-        farm = Farm(id=1)
-        db.add(farm)
-        db.commit()
-    return farm
+    return db.get_one(Farm, 1)
 
 
 def weather_between(db: Session, farm: Farm, start: date, end: date) -> dict[date, tuple[float, float]]:
@@ -154,20 +149,39 @@ def farm_view(db: Session, on: date, now: datetime) -> dict:
     }
 
 
+def daily_moisture(db: Session, start: date, end: date) -> dict[tuple, float]:
+    """{(field, "2025-07-01"): average reading}, averaged by the database as sensors report every few minutes."""
+    day = func.date(Reading.taken_at)
+    rows = db.execute(
+        select(Reading.plot_id, day, func.avg(Reading.moisture))
+        .where(Reading.taken_at.between(datetime.combine(start, time.min), end_of(end)))
+        .group_by(Reading.plot_id, day)
+    )
+    return {(plot_id, str(d)): moisture for plot_id, d, moisture in rows}
+
+
+def percent(part: int, whole: int) -> int | None:
+    return round(100 * part / whole) if whole else None
+
+
 def season_view(db: Session, start: date, end: date) -> dict:
-    """Weekly water in and out, averaged over the cropped area, and an estimate of irrigation avoided."""
+    """Weekly water in and out, averaged over the cropped area, with estimates for the headline figures."""
     farm = get_farm(db)
     weather = weather_between(db, farm, start, end)
     watering = {}
     for w in db.scalars(select(Watering).where(Watering.day.between(start, end))):
         watering[w.plot_id, w.day] = watering.get((w.plot_id, w.day), 0) + w.mm
 
+    moisture = daily_moisture(db, start, end)
     weeks: dict[date, dict] = {}
     total = {"use": 0.0, "pumped": 0.0}
-    for plot in db.scalars(select(Plot)):
+    fields = []
+    for plot in db.scalars(select(Plot).order_by(Plot.position)):
         crop = CROPS.get(plot.crop)
         if not (crop and plot.planted_on and plot.area_ha):
             continue
+        field = {"name": plot.name, "crop_label": crop.label, "days": 0, "good_days": 0, "pumped_m3": 0.0}
+        fields.append(field)
         for day, (et0, rain) in weather.items():
             age = (day - plot.planted_on).days
             if not agronomy.is_growing(crop, age):
@@ -183,6 +197,11 @@ def season_view(db: Session, start: date, end: date) -> dict:
             week["ha_days"] += plot.area_ha
             total["use"] += use
             total["pumped"] += pumped
+            field["pumped_m3"] += pumped * 10  # 1 mm over 1 ha is 10 m3
+            reading = moisture.get((plot.id, str(day)))
+            if reading is not None and plot.soil in SOILS:
+                field["days"] += 1
+                field["good_days"] += agronomy.has_enough_water(crop, plot.soil, age, reading, et0)
 
     rows = []
     for monday, w in sorted(weeks.items()):
@@ -202,7 +221,6 @@ def season_view(db: Session, start: date, end: date) -> dict:
     baseline = total["use"] * 10 / SPRINKLER_EFFICIENCY
     pumped = total["pumped"] * 10
     avoided = baseline - pumped
-    price, energy = config.WATER_PRICE_PER_M3, config.PUMP_KWH_PER_M3
     return {
         "start": start,
         "end": end,
@@ -211,8 +229,16 @@ def season_view(db: Session, start: date, end: date) -> dict:
         "pumped_m3": round(pumped),
         "replace_all_m3": round(baseline),
         "avoided_m3": round(avoided),
-        "avoided_gbp": round(avoided * price) if price is not None else None,
-        "avoided_kwh": round(avoided * energy) if energy is not None else None,
+        "good_days_pct": percent(sum(f["good_days"] for f in fields), sum(f["days"] for f in fields)),
+        "fields": [
+            {
+                "name": f["name"],
+                "crop_label": f["crop_label"],
+                "good_days_pct": percent(f["good_days"], f["days"]),
+                "pumped_m3": round(f["pumped_m3"]),
+            }
+            for f in fields
+        ],
     }
 
 
