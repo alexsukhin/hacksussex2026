@@ -16,6 +16,8 @@ The first run makes a virtual environment and installs the packages. Then open h
 
 This is the demo. It replays the 2025 growing season with real weather recorded near Ely, and simulated fields, sensors and waterings. It needs no keys, hardware or internet once installed. Drag the date, or click a day in the weather strip, to move through the season.
 
+Under Configuration you can change one field or several at once, clear them, and undo. In the demo those changes are a temporary copy in your browser tab, and the server never saves them.
+
 ### With your own fields
 
 ```
@@ -49,9 +51,14 @@ Three limits are our own: no pass under 5 mm, no pass over 30 mm, and a reading 
 
 ### The four headline figures
 
-- **Water saved** is an estimate. It compares the water pumped with replacing everything the crops used through the same sprinklers, ignoring rain.
-- **Water cost saved** and **pumping energy saved** are that volume times your own rates, set under Configuration. The demo's £0.50 and 0.40 kWh per m³ are examples, not measured or quoted prices.
+- **Water saved** is an estimate against watering by the calendar: 25 mm on each field every week, whatever the weather. Trials near Dundee put a potato crop's typical need at about 25 mm a week in July and August, once it covers the ground ([Farmers Weekly](https://www.fwi.co.uk/arable/growers-encouraged-to-make-plans-for-irrigation)). So only days at full cover are compared, in the summer half of the year, and using the same amount for every crop is our simplification. In a dry spell the advice can use more than the schedule, and the page then says "extra" instead of "saved". The demo does: 2025 was dry.
+- **Water cost saved** and **pumping energy saved** are that volume times your own rates, set under Configuration. The cost includes electricity for pumping if you give its price. The demo's £0.50 and 0.40 kWh per m³ and £0.28 per kWh are examples, not measured or quoted prices.
 - **In the optimal range** is the share of field days when the average sensor reading was neither dry enough for the crop to suffer nor too wet.
+
+### Shown, but not used in the water advice
+
+- **UV.** The sensor is a VEML6070, which measures ultraviolet light as a raw count. The hackathon page called it lux, which it is not. The page shows the strongest count in the last day beside the team's own guide for the crop, which has no published source. Low to extreme is [Adafruit's scale](https://docs.circuitpython.org/projects/veml6070/en/latest/) for this sensor. The demo's counts are simulated from the recorded sunshine.
+- **Blight weather** for potatoes follows the [Hutton Criteria](https://archive.ahdb.org.uk/knowledge-library/late-blight-disease-and-its-management-in-potatoes): two days in a row, each at 10°C or above with at least six hours at 90% humidity.
 
 ## How it fits together
 
@@ -71,7 +78,7 @@ Some decisions:
 
 - The calculation runs only on the server, so the page, alerts and season figures cannot disagree.
 - A sensor's key decides which field it writes to. Only a hash of the key is stored.
-- The demo runs in memory and cannot be edited, so it never touches real data.
+- The demo runs in memory. A visitor's changes are sent with each request and rolled back, so nobody else sees them.
 - Each request has its own database connection. An earlier version shared one between threads, which crashed under parallel requests, so there is a test for it.
 
 Tests, including FAO-56's own worked example:
