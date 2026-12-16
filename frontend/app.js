@@ -1,13 +1,16 @@
 import { drawSeason } from './season.js';
+import { renderSetup, startSetup } from './setup.js';
 import { weatherStrip } from './sky.js';
 import { STATUS, statusDot, texture } from './tiles.js';
 import { $, DAY, asDate, dayName, esc, fmt, plural, shortDay, toIso } from './format.js';
 
 let options;
 let farm;
+let season;
 let selected = null;
 let latestLoad = 0;
-let latestSeason;
+let period = 366;
+let retry;
 
 async function api(path, method = 'GET', body) {
   const response = await fetch(path, {
@@ -44,13 +47,14 @@ function renderAnswer() {
       (others.length ? `Then water the ${list(others)}.` : 'Everything else can wait.');
   } else if (unknown === farm.fields.length) {
     $('answer').textContent = 'No advice yet';
-    $('reason').textContent = 'Choose a field below to see what is missing.';
+    $('reason').textContent = 'Set the farm location and what each field grows, then connect a sensor.';
   } else {
-    $('answer').textContent = unknown ? 'No checked field needs water' : 'Nothing needs water today';
+    $('answer').textContent = 'Nothing needs water today';
     $('reason').textContent =
       (farm.rain_ahead_mm == null ? '' : `${fmt(farm.rain_ahead_mm)} mm of rain is due in the next three days. `) +
-      (unknown ? `${plural(unknown, 'field')} could not be checked.` : '');
+      (unknown ? `${plural(unknown, 'field')} could not be checked and may need water.` : '');
   }
+  $('start').hidden = options.demo || unknown < farm.fields.length;
   $('problem').hidden = !farm.weather_problem;
   $('problem').textContent = farm.weather_problem ?? '';
 }
@@ -76,16 +80,21 @@ function bar(f) {
   return `<span class="bar ${f.status}"><i style="width:${Math.min(100, Number(f.moisture))}%"></i>${mark}</span>`;
 }
 
+function tile(f, pressed, title, text, id, index) {
+  return `<button class="field fill-${f.status}" type="button" data-field="${esc(f.id)}" aria-pressed="${pressed}">
+    ${texture(f, id, index)}${statusDot(f.status)}
+    <span class="plate"><strong>${title}</strong>${text}</span>
+  </button>`;
+}
+
 function renderFields() {
-  const focused = document.activeElement?.closest('#fields, #summary') && document.activeElement;
+  // Redrawing replaces the buttons, so remember which one had the keyboard focus.
+  const group = document.activeElement?.closest('#fields, #setup-fields, #summary')?.id;
+  const focused = document.activeElement?.dataset.field;
   const views = farm.fields.map((f) => ({ f, pressed: f.id === selected, verdict: verdict(f), label: esc(f.crop_label ?? f.name) }));
 
   $('fields').innerHTML = views
-    .map(({ f, pressed, verdict: [, text], label }, i) => `
-      <button class="field fill-${f.status}" type="button" data-field="${esc(f.id)}" aria-pressed="${pressed}">
-        ${texture(f, i)}${statusDot(f.status)}
-        <span class="plate"><strong>${label}</strong>${text}</span>
-      </button>`)
+    .map(({ f, pressed, verdict: [, text], label }, i) => tile(f, pressed, label, text, `today-${i}`, i))
     .join('');
 
   $('summary').innerHTML = views
@@ -99,7 +108,11 @@ function renderFields() {
       </button>`)
     .join('');
 
-  if (focused) document.querySelector(`#${focused.parentElement.id} [data-field="${CSS.escape(focused.dataset.field)}"]`)?.focus();
+  $('setup-fields').innerHTML = views
+    .map(({ f, pressed, label }, i) => tile(f, pressed, f.crop_label ? label : 'Not set up', esc(f.name), `setup-${i}`, i))
+    .join('');
+
+  if (group && focused) $(group).querySelector(`[data-field="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
 }
 
 function renderAlerts() {
@@ -117,23 +130,33 @@ function renderAlerts() {
     : `<p class="quiet">${farm.fields.some((f) => f.calculation) ? 'No alerts. Every checked field has enough water.' : 'No alerts yet. Fields need setting up first.'}</p>`;
 }
 
-function choose(id, scroll) {
+function choose(id, panel) {
   selected = id;
   renderFields();
   renderWorking();
-  if (scroll && matchMedia('(max-width: 960px)').matches) $('working').scrollIntoView({ block: 'start' });
+  renderSetup({ options, farm, selected, fresh: true });
+  if (panel && matchMedia('(max-width: 960px)').matches) $(panel).scrollIntoView({ block: 'start' });
 }
 
-$('monitor').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-field]');
-  if (button) choose(button.dataset.field, true);
-});
+for (const [section, panel] of [['monitor', 'working'], ['setup', 'editor']]) {
+  $(section).addEventListener('click', (event) => {
+    const button = event.target.closest('[data-field]');
+    if (button) choose(button.dataset.field, panel);
+  });
+}
 
 $('weather').addEventListener('click', (event) => {
   const day = event.target.closest('button')?.dataset.day;
   if (!day) return;
   $('day').value = Math.round((asDate(day) - asDate(options.first_day)) / DAY);
   $('day').oninput();
+});
+
+$('weather').addEventListener('keydown', (event) => {
+  const step = { ArrowLeft: 'back', ArrowRight: 'forward' }[event.key];
+  if (!step || !options.demo) return;
+  event.preventDefault();
+  $(step).click();
 });
 
 // The working for one field
@@ -188,87 +211,10 @@ function renderWorking() {
   else if (f.status === 'bare') {
     html += `<p>This crop ${f.age_days < 0 ? 'is not planted yet' : 'has finished growing'}, so it needs no water.</p>`;
   } else {
-    html += `<p>There is no advice for this field yet. It needs:</p><ul>${f.missing.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`;
+    html += `<p>There is no advice for this field yet. It needs:</p><ul>${f.missing.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${options.demo ? '' : '<button type="button" data-set-up>Set up this field</button>'}`;
   }
   $('working').innerHTML = html;
-  if (!options.demo && !$('editor').contains(document.activeElement)) $('editor').innerHTML = forms(f);
 }
-
-function forms(f) {
-  const choices = (items, value) =>
-    '<option value="">Choose</option>' +
-    Object.entries(items).map(([k, v]) => `<option value="${esc(k)}" ${k === value ? 'selected' : ''}>${esc(v)}</option>`).join('');
-  const fields = farm.fields.map((x) => `<option value="${esc(x.id)}" ${x.id === f.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
-  return `
-    <h3>Field details</h3>
-    <form data-save="field">
-      <label class="full">Field <select id="pick">${fields}</select></label>
-      <label class="full">Name <input name="name" maxlength="60" required value="${esc(f.name)}"></label>
-      <label>Crop <select name="crop" required>${choices(options.crops, f.crop)}</select></label>
-      <label>Soil <select name="soil" required>${choices(options.soils, f.soil)}</select></label>
-      <label>Planted on <input name="planted_on" type="date" required value="${esc(f.planted_on)}"></label>
-      <label>Area in hectares <input name="area_ha" type="number" min="0.01" max="1000" step="0.01" required value="${esc(f.area_ha)}"></label>
-      <button type="submit">Save</button>
-    </form>
-    <form data-save="watering">
-      <label>Record watering, in mm <input name="mm" type="number" min="1" max="150" required></label>
-      <button type="submit">Record</button>
-    </form>`;
-}
-
-$('editor').addEventListener('change', (event) => {
-  if (event.target.id !== 'pick') return;
-  const id = event.target.value;
-  event.target.blur();
-  choose(id);
-});
-
-async function save(form, action) {
-  form.querySelector('[role=alert]')?.remove();
-  try {
-    await action();
-    document.activeElement?.blur();
-    await load();
-  } catch (error) {
-    const p = document.createElement('p');
-    p.className = 'full';
-    p.setAttribute('role', 'alert');
-    p.textContent = error.message;
-    form.append(p);
-  }
-}
-
-$('editor').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const form = event.target;
-  const data = Object.fromEntries(new FormData(form));
-  for (const key of ['mm', 'area_ha']) if (key in data) data[key] = Number(data[key]);
-  const path = `/api/fields/${selected}`;
-  save(form, () => (form.dataset.save === 'field' ? api(path, 'PUT', data) : api(`${path}/waterings`, 'POST', data)));
-});
-
-$('place-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const form = event.target;
-  save(form, async () => {
-    const found = await api(`/api/places?q=${encodeURIComponent(form.q.value)}`);
-    if (!found.length) throw new Error('No place found with that name.');
-    $('places').replaceChildren(
-      ...found.map((p) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = `Use ${p.place}`;
-        button.onclick = () =>
-          save(form, async () => {
-            await api('/api/place', 'PUT', p);
-            $('places').replaceChildren();
-            form.reset();
-          });
-        return button;
-      }),
-    );
-  });
-});
 
 // Tabs
 
@@ -280,8 +226,15 @@ function openTab(tab) {
     t.tabIndex = t === tab ? 0 : -1;
     $(t.getAttribute('aria-controls')).hidden = t !== tab;
   }
-  if (tab.id === 'tab-season' && latestSeason) drawSeason(latestSeason); // it needs its real width
+  if (tab.id === 'tab-season') showSeason(); // the chart needs its real width
 }
+
+function openSetup() {
+  openTab($('tab-setup'));
+  $('tab-setup').focus();
+}
+$('start').onclick = openSetup;
+$('working').addEventListener('click', (event) => event.target.closest('[data-set-up]') && openSetup());
 
 for (const [i, tab] of tabs.entries()) {
   tab.onclick = () => openTab(tab);
@@ -294,16 +247,60 @@ for (const [i, tab] of tabs.entries()) {
   };
 }
 
+// Statistics
+
+const showSeason = () => season && !$('season').hidden && drawSeason(season, options);
+
+document.querySelector('.periods').addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  for (const b of event.currentTarget.children) b.setAttribute('aria-pressed', b === button);
+  period = button.dataset.days;
+  load(farm?.date);
+});
+
+let chartWidth;
+new ResizeObserver(([entry]) => {
+  const width = Math.round(entry.contentRect.width);
+  if (width && width !== chartWidth) showSeason();
+  chartWidth = width;
+}).observe($('chart'));
+
 // Loading
+
+function badge(text, kind) {
+  $('badge').hidden = false;
+  $('badge').textContent = text;
+  $('badge').className = `badge ${kind}`;
+}
+
+// Says what went wrong, keeps showing the last good answer, and tries again by itself.
+function offline(error, again) {
+  const reached = !(error instanceof TypeError); // fetch throws a TypeError when nothing answers
+  badge(reached ? 'Problem' : 'Offline', 'off');
+  $('problem').hidden = false;
+  $('problem').textContent =
+    (reached ? 'GreenField hit a problem. The window running it has the details.' : 'GreenField is not answering. Check that it is still running.') +
+    (farm ? ` Still showing ${dayName(farm.date, { weekday: 'long', day: 'numeric', month: 'long' })}.` : '') +
+    ' Trying again every few seconds.';
+  if (!farm) {
+    $('answer').textContent = 'Cannot reach the farm';
+    for (const id of ['summary', 'alerts', 'working']) $(id).innerHTML = '<p class="quiet">Nothing to show yet.</p>';
+  }
+  clearTimeout(retry);
+  retry = setTimeout(again, 4000);
+}
 
 async function load(day, chooseField = false) {
   const turn = ++latestLoad;
-  const query = day ? `?on=${day}` : '';
+  clearTimeout(retry);
+  const on = day ? `on=${day}` : '';
   try {
-    const [nextFarm, season] = await Promise.all([api(`/api/farm${query}`), api(`/api/season${query}`)]);
+    const [nextFarm, nextSeason] = await Promise.all([api(`/api/farm?${on}`), api(`/api/season?days=${period}&${on}`)]);
     if (turn !== latestLoad) return; // a newer day was chosen while this one loaded
-    farm = nextFarm;
+    [farm, season] = [nextFarm, nextSeason];
     if (chooseField || !selected) selected = farm.due[0] ?? selected ?? farm.fields[0]?.id;
+    badge(options.demo ? 'Demo' : 'Live', options.demo ? 'demo' : '');
     $('date').textContent = dayName(farm.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
     $('place').textContent = farm.place ?? 'No location set';
     weatherStrip(farm, options);
@@ -311,13 +308,11 @@ async function load(day, chooseField = false) {
     renderFields();
     renderAlerts();
     renderWorking();
-    latestSeason = season;
-    if (!$('season').hidden) drawSeason(season);
-  } catch {
-    if (turn !== latestLoad) return;
-    if (!farm) $('answer').textContent = 'Cannot reach the farm';
-    $('problem').hidden = false;
-    $('problem').textContent = 'GreenField is not answering. Check that run.py is still running, then reload.';
+    renderSetup({ options, farm, selected });
+    showSeason();
+    document.body.removeAttribute('aria-busy');
+  } catch (error) {
+    if (turn === latestLoad) offline(error, () => load(day, chooseField));
   }
 }
 
@@ -342,25 +337,26 @@ function startReplay() {
   show();
 }
 
+async function start() {
+  try {
+    options = await api('/api/options');
+  } catch (error) {
+    offline(error, start);
+    return;
+  }
+  $('longest').textContent = options.demo ? 'This season' : 'Last 12 months';
+  startSetup({ api, load, choose, options, ratesChanged: showSeason });
+  if (options.demo) startReplay();
+  else {
+    load();
+    setInterval(() => document.hidden || load(), 60000);
+  }
+}
+
 $('legend').innerHTML = Object.entries(STATUS)
   .map(([key, { label }]) => `<li><i class="fill-${key}">${statusDot(key)}</i>${label}</li>`)
   .join('');
-
-try {
-  options = await api('/api/options');
-  $('badge').hidden = false;
-  $('badge').textContent = options.demo ? 'Demo' : 'Live';
-  $('badge').classList.toggle('demo', options.demo);
-  $('setup-forms').hidden = options.demo;
-  $('setup-hint').textContent = options.demo
-    ? 'The demo fields cannot be changed. Start GreenField with --live to set up your own.'
-    : 'Set the farm location, then what each field grows.';
-  if (options.demo) startReplay();
-  else {
-    await load();
-    setInterval(() => load(), 60000);
-  }
-} catch {
-  $('answer').textContent = 'Cannot reach the farm';
-  $('reason').textContent = 'Check that run.py is still running, then reload.';
-}
+document.body.setAttribute('aria-busy', 'true');
+$('fields').innerHTML = '<div class="field fill-unknown"><span class="plate"><strong>Loading</strong></span></div>'.repeat(9);
+for (const id of ['summary', 'alerts', 'working']) $(id).innerHTML = '<p class="quiet">Loading</p>';
+start();

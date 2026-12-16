@@ -45,6 +45,8 @@ header { display: flex; align-items: center; gap: 18px; padding: 15px 32px; back
 .badge::before { width: 7px; height: 7px; border-radius: 50%; background: var(--leaf); content: ''; }
 .badge.demo { border-color: #e2c566; background: #fdf4d6; color: #6b4e05; }
 .badge.demo::before { background: #c99a1b; }
+.badge.off { border-color: #e0b1a6; background: #fbe9e4; color: #8c2b1b; }
+.badge.off::before { background: var(--dry-ink); }
 .meta { color: var(--muted); font-size: 14px; line-height: 1.4; text-align: right; }
 #date { color: var(--text); font-weight: 600; }
 
@@ -70,6 +72,8 @@ footer { max-width: 1264px; margin: 0 auto; padding: 36px 32px 40px; color: var(
 h1 { font-size: clamp(31px, 4.2vw, 50px); font-weight: 750; line-height: 1.06; letter-spacing: -.035em; text-wrap: balance; }
 #reason { max-width: 60ch; margin-top: 12px; color: #e3eee5; font-size: 17px; }
 #problem { margin-top: 12px; padding: 8px 12px; border-radius: 6px; background: #fdf4d6; color: #4d3803; }
+#start { min-height: 44px; margin-top: 16px; padding: 8px 18px; border: 0; border-radius: 8px; background: #fff; color: var(--leaf-deep); font-weight: 650; }
+#start:hover { background: #eaf2ec; }
 #replay p { margin-top: 4px; color: #d3e3d7; font-size: 13.5px; line-height: 1.4; }
 .days { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
 .days button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; }
@@ -80,6 +84,8 @@ h1 { font-size: clamp(31px, 4.2vw, 50px); font-weight: 750; line-height: 1.06; l
 
 .heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 32px; margin: 34px 0 16px; }
 #setup .heading, #season .heading { margin-top: 4px; }
+.note { margin: -4px 0 18px; padding: 10px 14px; border-radius: 8px; background: #fdf4d6; color: #4d3803; font-size: 15px; }
+code { font: 13.5px Consolas, 'Cascadia Mono', Menlo, monospace; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; list-style: none; }
 .legend li { display: flex; align-items: center; gap: 7px; }
 .legend li > i { width: 22px; height: 22px; padding: 2px; border-radius: 5px; }
@@ -97,7 +103,7 @@ h1 { font-size: clamp(31px, 4.2vw, 50px); font-weight: 750; line-height: 1.06; l
 .layout { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .card { padding: 22px 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: 0 2px 10px rgb(44 26 14 / .05); }
 
-#fields { display: grid; align-self: stretch; grid-template-columns: repeat(3, 1fr); gap: 4px; overflow: hidden; border: 4px solid var(--card); border-radius: 12px; background: var(--card); box-shadow: 0 2px 10px rgb(44 26 14 / .09); }
+.tiles { display: grid; align-self: stretch; grid-template-columns: repeat(3, 1fr); gap: 4px; overflow: hidden; border: 4px solid var(--card); border-radius: 12px; background: var(--card); box-shadow: 0 2px 10px rgb(44 26 14 / .09); }
 .field { position: relative; display: flex; align-items: end; min-height: 158px; border: 0; text-align: left; }
 .rows { position: absolute; inset: 0; width: 100%; height: 100%; }
 .field .dot { position: absolute; top: 9px; right: 9px; width: 26px; border: 2px solid #fff; }
@@ -130,6 +136,7 @@ h1 { font-size: clamp(31px, 4.2vw, 50px); font-weight: 750; line-height: 1.06; l
 
 .alert { display: flex; gap: 12px; margin-top: 10px; padding: 12px 14px; border-radius: 8px; background: #f5f1e9; font-size: 15px; line-height: 1.45; }
 .alert .dot { width: 22px; height: 22px; margin-top: 1px; }
+.zone b, h3 { overflow-wrap: anywhere; }
 .alert small { display: block; color: var(--muted); font-size: 13.5px; }
 .quiet { margin-top: 10px; color: var(--muted); }
 
@@ -145,17 +152,53 @@ h1 { font-size: clamp(31px, 4.2vw, 50px); font-weight: 750; line-height: 1.06; l
 #working p { margin-top: 8px; }
 #working ul { margin: 8px 0 0 20px; }
 
-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: end; margin-top: 14px; }
+form, fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: end; }
+form { margin-top: 14px; }
+form fieldset { grid-column: 1 / -1; min-width: 0; border: 0; }
+form + form { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+form + .hint { margin-top: 16px; }
+.error { color: #8c2b1b; }
+fieldset:disabled :is(input, select) { border-color: var(--border); background: #f7f4ed; color: var(--text); opacity: 1; }
+.side { display: grid; gap: 24px; }
+#setup-fields { align-self: start; }
 form label { color: var(--muted); font-size: 14px; }
 form .full { grid-column: 1 / -1; }
 input:not([type=range]), select { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #998b7b; border-radius: 8px; background: #fff; color: var(--text); font-size: 16px; }
-form button, #places button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 8px; background: var(--leaf); color: #fff; font-weight: 600; }
-form button:hover, #places button:hover { background: var(--leaf-deep); }
+form button, #places button, #working button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 8px; background: var(--leaf); color: #fff; font-weight: 600; }
+form button:hover, #places button:hover, #working button:hover { background: var(--leaf-deep); }
 #places button { display: block; margin-top: 8px; text-align: left; }
+#working button { margin-top: 14px; }
+form button:disabled { opacity: .55; cursor: default; }
+#toast { position: fixed; right: 24px; bottom: 24px; z-index: 2; padding: 12px 18px; border-radius: 8px; background: var(--soil); color: #fff; font-weight: 500; visibility: hidden; opacity: 0; }
+#toast.show { visibility: visible; opacity: 1; }
 details { margin-top: 16px; }
 summary { min-height: 32px; cursor: pointer; }
 
-/* Season chart */
+/* Statistics */
+.periods { display: flex; flex-wrap: wrap; gap: 6px; }
+.periods button { min-height: 40px; padding: 6px 16px; border: 1px solid #c9bfae; border-radius: 20px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; }
+.periods button:hover { border-color: var(--leaf); color: var(--leaf-deep); }
+.periods button[aria-pressed=true] { border-color: var(--leaf); background: var(--leaf); color: #fff; }
+#figures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+.figure { display: flex; gap: 12px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: 0 2px 10px rgb(44 26 14 / .05); }
+.figure svg { flex: none; width: 28px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.figure.water svg { color: var(--wet-ink); }
+.figure.cost svg { color: #96700d; }
+.figure.energy svg { color: #b65a17; }
+.figure.optimal svg { color: var(--fine-ink); }
+.figure strong { display: block; font-size: 27px; font-weight: 700; letter-spacing: -.025em; line-height: 1.25; }
+.figure b { display: block; font-size: 15px; font-weight: 600; }
+.figure div > span { display: block; margin-top: 4px; color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+.figure .none { color: var(--muted); font-size: 20px; }
+.wide-left { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+#breakdown { margin-top: 10px; }
+.record { display: grid; grid-template-columns: minmax(0, 1fr) 70px 52px 84px; gap: 12px; align-items: center; min-height: 47px; border-top: 1px solid var(--border); font-size: 14px; line-height: 1.3; }
+.record:first-child { border: 0; }
+.record b { display: block; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.record small { color: var(--muted); font-size: 13px; }
+.record .share { font-weight: 650; text-align: right; }
+.record .pumped { text-align: right; }
+
 #season-text { max-width: 70ch; margin-top: 6px; }
 #chart { position: relative; margin-top: 18px; }
 #chart svg { display: block; width: 100%; height: auto; }
@@ -174,11 +217,13 @@ summary { min-height: 32px; cursor: pointer; }
 @media (prefers-reduced-motion: no-preference) {
   .bar i { transition: width .3s; }
   .field { transition: background-color .25s; }
+  #toast { transition: opacity .2s, visibility .2s; }
 }
 
 @media (max-width: 960px) {
   .today { grid-template-columns: 1fr; gap: 18px; }
   .layout { grid-template-columns: minmax(0, 1fr); }
+  #figures { grid-template-columns: 1fr 1fr; }
 }
 
 @media (max-width: 600px) {
@@ -194,13 +239,35 @@ summary { min-height: 32px; cursor: pointer; }
   .today { padding: 20px 18px 16px; }
   #reason { font-size: 16px; }
   .heading { margin-top: 26px; }
-  .layout { gap: 16px; }
+  .layout, .side { gap: 16px; }
   .card { padding: 18px 16px; }
-  #fields { gap: 3px; margin-inline: -8px; border-width: 3px; }
+  #figures { gap: 10px; margin-bottom: 16px; }
+  .figure { flex-direction: column; gap: 4px; padding: 14px; }
+  .figure strong { font-size: 22px; }
+  .record { grid-template-columns: minmax(0, 1fr) 44px 44px 74px; gap: 8px; }
+  .periods button { padding: 6px 12px; }
+  #toast { right: 16px; bottom: 16px; left: 16px; text-align: center; }
+  .tiles { gap: 3px; margin-inline: -8px; border-width: 3px; }
   .field { min-height: 136px; }
   .field .dot { top: 7px; right: 7px; width: 24px; }
   .plate { min-height: 62px; padding: 7px 8px; font-size: 13px; }
   .plate strong { font-size: 14px; }
   .zone { grid-template-columns: 18px minmax(0, 1fr) 40px 112px; gap: 7px 8px; padding: 9px 2px 12px; }
   .zone .bar { grid-area: 2 / 2 / 3 / -1; }
+}
+
+@media (max-width: 380px) {
+  header { gap: 8px; padding-inline: 12px; }
+  .logo { font-size: 19px; }
+  .badge { padding: 3px 8px; font-size: 13px; }
+  .meta { font-size: 12px; }
+  #place { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  nav { padding-inline: 12px; }
+  nav svg { display: none; }
+  main { padding-inline: 12px; }
+  .figure { padding: 12px 10px; }
+  .figure strong { font-size: 19px; }
+  .record { grid-template-columns: minmax(0, 1fr) 40px 70px; }
+  .record .bar { display: none; }
+  .zone { grid-template-columns: 18px minmax(0, 1fr) 36px 106px; }
 }

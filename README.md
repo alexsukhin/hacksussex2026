@@ -14,7 +14,7 @@ python run.py
 
 The first run makes a virtual environment and installs the packages. Then open http://127.0.0.1:5102.
 
-This is the demo. It replays the 2025 growing season with real weather recorded near Ely, and simulated fields, sensors and waterings. It needs no keys, hardware or internet once installed.
+This is the demo. It replays the 2025 growing season with real weather recorded near Ely, and simulated fields, sensors and waterings. It needs no keys, hardware or internet once installed. Drag the date, or click a day in the weather strip, to move through the season.
 
 ### With your own fields
 
@@ -27,9 +27,13 @@ Set the farm's location and each field's crop, soil, planting date and area unde
 
 To send readings without an Arduino, run `python hardware/mock_hardware.py --key THE_KEY`.
 
-For the Arduino UNO R4 WiFi, copy `hardware/processing/secrets.example.h` to `secrets.h`, fill it in, and set the two calibration readings in `processing.ino`. Start the server with `--host 0.0.0.0` so the board can reach it.
+For the Arduino UNO R4 WiFi, copy `hardware/processing/secrets.example.h` to `secrets.h`, fill it in, and set the two calibration readings in `processing.ino`. The board has to reach your computer, so read the warning below before starting the server with `--host 0.0.0.0`.
 
-Live data goes in a local SQLite file. To use Postgres, email or Telegram alerts, or to show savings in pounds, copy `.env.example` to `.env` and fill in what you need.
+Live data goes in a local SQLite file. To use Postgres or get email or Telegram alerts, copy `.env.example` to `.env` and fill in what you need.
+
+### Do not put live mode on the internet
+
+There is no login. GreenField listens only on your own computer unless you pass `--host`. With `--host 0.0.0.0`, anyone on the same network can open the page, change your fields and record waterings. Only the sensor readings need a key. Use it on a network you trust, never with a port opened on your router.
 
 ## How it decides
 
@@ -41,9 +45,13 @@ The method is FAO-56, the standard guide to crop water use.
 4. Each crop can lose a certain share before it suffers (table 22). If it would pass that point by tonight, it needs water.
 5. The amount fills the soil but leaves room for useful rain in the next three days, then allows for 25% sprinkler losses ([FAO training manual 4](https://www.fao.org/4/t7202e/t7202e08.htm)).
 
-Two limits are our own: no pass under 5 mm, and no pass over 30 mm.
+Three limits are our own: no pass under 5 mm, no pass over 30 mm, and a reading over 110% counts as too wet.
 
-The season figures use the same calculation. "Less than replacing all the water the crops used" compares what was pumped with irrigation that ignores rain. It is an estimate, not a measured saving.
+### The four headline figures
+
+- **Water saved** is an estimate. It compares the water pumped with replacing everything the crops used through the same sprinklers, ignoring rain.
+- **Water cost saved** and **pumping energy saved** are that volume times your own rates, set under Configuration. The demo's £0.50 and 0.40 kWh per m³ are examples, not measured or quoted prices.
+- **In the optimal range** is the share of field days when the average sensor reading was neither dry enough for the crop to suffer nor too wet.
 
 ## How it fits together
 
@@ -64,6 +72,7 @@ Some decisions:
 - The calculation runs only on the server, so the page, alerts and season figures cannot disagree.
 - A sensor's key decides which field it writes to. Only a hash of the key is stored.
 - The demo runs in memory and cannot be edited, so it never touches real data.
+- Each request has its own database connection. An earlier version shared one between threads, which crashed under parallel requests, so there is a test for it.
 
 Tests, including FAO-56's own worked example:
 
@@ -74,7 +83,7 @@ Tests, including FAO-56's own worked example:
 
 ## Limits
 
-- Live mode has no login. Anyone who can reach the page can edit the fields, so keep it on a network you trust.
+- Live mode has no login. See the warning above.
 - Crop coefficients are FAO-56's general values, not adjusted for local climate or variety.
 - One sensor stands for a whole field, and it is only as good as its calibration.
 - There is no migration from the hackathon database.

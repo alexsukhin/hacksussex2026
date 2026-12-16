@@ -55,8 +55,8 @@ function plants(crop, cover, ripe) {
 
 const ANGLES = [-32, 24, -58, 62, -18, 38, -44, 14, -66];
 
-export function texture(field, index) {
-  const id = `rows-${index}`;
+export function texture(field, name, index) {
+  const id = `rows-${name}`;
   const planted = field.growth && CROPS[field.crop];
   const { art, width, height } = planted
     ? plants(field.crop, ...field.growth)

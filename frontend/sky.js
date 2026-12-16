@@ -1,4 +1,5 @@
-// The weather strip under the header. In the demo each day is a button that moves the date.
+// The weather strip under the header. In the demo each day is a button that moves the date,
+// and the arrow keys step through them.
 import { $, dayName, esc, fmt } from './format.js';
 
 const SUN = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#f0c040"/>`;
@@ -14,13 +15,14 @@ const SKIES = {
 
 export function weatherStrip(farm, options) {
   const strip = $('weather');
+  const focused = strip.contains(document.activeElement);
   strip.hidden = !farm.days.length;
   strip.innerHTML = farm.days
     .map((d) => {
       const [word, art] = SKIES[d.sky];
       const tag = options.demo && d.day >= options.first_day && d.day <= options.last_day ? 'button' : 'div';
       const name = dayName(d.day, { weekday: 'short', day: 'numeric' });
-      return `<${tag} class="pill" ${tag === 'button' ? `type="button" data-day="${esc(d.day)}"` : ''} ${d.day === farm.date ? 'aria-current="date"' : ''}>
+      return `<${tag} class="pill" ${tag === 'button' ? `type="button" data-day="${esc(d.day)}" tabindex="${d.day === farm.date ? 0 : -1}"` : ''} ${d.day === farm.date ? 'aria-current="date"' : ''}>
         <span>${name}</span><svg viewBox="0 0 30 24" role="img" aria-label="${word}">${art}</svg>
         <strong>${fmt(d.t_max)}°</strong><span class="${d.rain_mm ? 'wet' : ''}">${d.rain_mm ? `${fmt(d.rain_mm, 1)} mm` : 'Dry'}</span>
       </${tag}>`;
@@ -28,5 +30,6 @@ export function weatherStrip(farm, options) {
     .join('');
   // Keep today in view on narrow screens without moving the page.
   const today = strip.querySelector('[aria-current]');
+  if (focused) today?.focus({ preventScroll: true });
   if (today) strip.scrollLeft = today.offsetLeft - (strip.clientWidth - today.offsetWidth) / 2;
 }

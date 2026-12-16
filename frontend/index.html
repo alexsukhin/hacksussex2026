@@ -26,12 +26,14 @@
   </nav>
 
   <main>
+    <noscript>GreenField needs JavaScript to show the fields.</noscript>
     <section id="monitor" role="tabpanel" aria-labelledby="tab-monitor">
       <div class="today">
         <div aria-live="polite">
           <h1 id="answer">Checking the fields</h1>
           <p id="reason"></p>
           <p id="problem" hidden></p>
+          <button id="start" type="button" hidden>Set up the fields</button>
         </div>
         <div id="replay" hidden>
           <div class="days">
@@ -53,7 +55,7 @@
       </div>
 
       <div class="layout">
-        <div id="fields"></div>
+        <div id="fields" class="tiles"></div>
         <section class="card" aria-labelledby="summary-title">
           <h3 id="summary-title">Zone summary</h3>
           <div id="summary"></div>
@@ -63,35 +65,68 @@
           <h3 id="alerts-title">Active alerts</h3>
           <div id="alerts"></div>
         </section>
-        <section class="card" id="working" aria-live="polite"></section>
+        <section class="card" id="working"></section>
       </div>
     </section>
 
     <section id="setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
-      <div class="heading"><div><h2>Field configuration</h2><p class="hint" id="setup-hint"></p></div></div>
-      <div class="layout" id="setup-forms" hidden>
-        <div class="card">
-          <h3>Farm location</h3>
+      <div class="heading">
+        <div><h2>Field configuration</h2><p class="hint">Choose a field to see or change what it grows</p></div>
+      </div>
+      <p id="read-only" class="note" hidden>These are the demo's fields, so they cannot be changed. To set up your own, start GreenField with <code>python run.py --live</code>.</p>
+      <div class="layout">
+        <div id="setup-fields" class="tiles"></div>
+        <div class="side">
+        <section class="card" id="editor" aria-label="Field details"></section>
+        <section class="card" aria-labelledby="place-title">
+          <h3 id="place-title">Farm location</h3>
+          <p class="hint">Used for the weather. Now set to <strong id="place-now"></strong>.</p>
           <form id="place-form">
             <label>Nearest town <input name="q" required minlength="2" maxlength="80" autocomplete="off"></label>
             <button type="submit">Find</button>
           </form>
           <div id="places"></div>
+        </section>
+        <section class="card" aria-labelledby="rates-title">
+          <h3 id="rates-title">Your rates</h3>
+          <p class="hint">Turn saved water into money and energy on the Statistics page. Kept in this browser only.</p>
+          <form id="rates-form">
+            <label>Water, £ per m³ <input name="price" type="number" min="0" max="100" step="any"></label>
+            <label>Pumping, kWh per m³ <input name="energy" type="number" min="0" max="100" step="any"></label>
+            <button type="submit">Save</button>
+          </form>
+        </section>
         </div>
-        <div class="card" id="editor"></div>
       </div>
     </section>
 
     <section id="season" role="tabpanel" aria-labelledby="tab-season" hidden>
-      <div class="heading"><div><h2>Statistics and savings</h2><p class="hint">Estimates from the same calculation as the advice</p></div></div>
-      <div class="card">
-        <h3>Weekly water use</h3>
-        <p id="season-text"></p>
-        <div id="chart"></div>
-        <details id="season-table"><summary>Show as a table</summary><div></div></details>
+      <div class="heading">
+        <div><h2>Statistics and savings</h2><p class="hint" id="period-text"></p></div>
+        <div class="periods" role="group" aria-label="Period">
+          <button type="button" data-days="30" aria-pressed="false">Last 30 days</button>
+          <button type="button" data-days="90" aria-pressed="false">Last 90 days</button>
+          <button type="button" data-days="366" aria-pressed="true" id="longest">Last 12 months</button>
+        </div>
+      </div>
+      <div id="figures"></div>
+      <div class="layout wide-left">
+        <section class="card" aria-labelledby="chart-title">
+          <h3 id="chart-title">Weekly water use</h3>
+          <p id="season-text"></p>
+          <div id="chart"></div>
+          <details id="season-table"><summary>Show as a table</summary><div></div></details>
+        </section>
+        <section class="card" aria-labelledby="breakdown-title">
+          <h3 id="breakdown-title">Field by field</h3>
+          <p class="hint">Share of days in the optimal range, and water pumped</p>
+          <div id="breakdown"></div>
+        </section>
       </div>
     </section>
   </main>
+
+  <div id="toast" role="status"></div>
 
   <footer>
     Advice follows the <a href="https://www.fao.org/4/x0490e/x0490e00.htm">FAO-56</a> method and is an estimate, so check the soil before you water.
