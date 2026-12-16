@@ -105,3 +105,4 @@ hardware/processing/secrets.h
 *.db-journal
 .pytest_cache/
 !.env.example
+.vercel
