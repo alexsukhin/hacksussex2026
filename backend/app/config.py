@@ -24,4 +24,5 @@ def optional_number(name: str) -> float | None:
 # Every farm pays different rates, so live mode has none until they are set. The demo's are examples.
 WATER_PRICE_PER_M3 = 0.50 if DEMO else optional_number("WATER_PRICE_PER_M3")
 PUMP_KWH_PER_M3 = 0.40 if DEMO else optional_number("PUMP_KWH_PER_M3")
+POWER_PRICE_PER_KWH = 0.28 if DEMO else optional_number("POWER_PRICE_PER_KWH")
 ALERT_COOLDOWN_HOURS = optional_number("ALERT_COOLDOWN_HOURS") or 12

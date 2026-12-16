@@ -20,6 +20,11 @@ LARGEST_PASS_MM = 30
 # Our choice, in percent of field capacity. A little over 100 is normal sensor noise after rain.
 TOO_WET = 110
 
+# The comparison for savings: watering by the calendar, whatever the weather. Trials near Dundee put a potato crop's
+# typical summer need at about 25 mm a week, but only once it covers the ground, so it is only used then.
+# https://www.fwi.co.uk/arable/growers-encouraged-to-make-plans-for-irrigation
+WEEKLY_SCHEDULE_MM = 25
+
 # Our choice. Young roots are shallower, but they also draw on moist soil just below them.
 STARTING_ROOT_DEPTH_M = 0.3
 
@@ -139,6 +144,23 @@ def growth(crop: Crop, age: int) -> tuple[float, float]:
     cover = 0.1 + 0.9 * max(0, age - initial) / development
     ripe = (age - initial - development - mid) / late
     return round(min(1, cover), 2), round(min(1, max(0, ripe)), 2)
+
+
+def at_full_cover(crop: Crop, age: int) -> bool:
+    """FAO-56's middle stage: the crop covers the ground and has not begun to ripen."""
+    initial, development, mid, _ = crop.stages
+    return 0 <= age - initial - development < mid
+
+
+def in_summer_half(day: date, lat: float) -> bool:
+    """April to September in the north, the rest of the year in the south. Nobody waters by the calendar in winter."""
+    return (4 <= day.month <= 9) == (lat >= 0)
+
+
+def is_blight_day(t_min: float | None, humid_hours: int | None) -> bool:
+    """Two of these in a row meet the Hutton Criteria, Britain's potato blight warning.
+    https://archive.ahdb.org.uk/knowledge-library/late-blight-disease-and-its-management-in-potatoes"""
+    return t_min is not None and humid_hours is not None and t_min >= 10 and humid_hours >= 6
 
 
 def root_depth(crop: Crop, age: int) -> float:

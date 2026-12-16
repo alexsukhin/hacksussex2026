@@ -22,7 +22,8 @@ while not args.count or sent < args.count:
     if sent:
         time.sleep(args.every)
     moisture = max(5, moisture - random.uniform(0, 1.5))  # dries out a little each time
-    body = json.dumps({"moisture": round(moisture, 1), "light": random.randint(200, 800)}).encode()
+    # Light is a raw UV count, as the VEML6070 gives.
+    body = json.dumps({"moisture": round(moisture, 1), "light": random.randint(0, 1200)}).encode()
     request = urllib.request.Request(args.url, body, {"Content-Type": "application/json", "X-API-Key": args.key})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:

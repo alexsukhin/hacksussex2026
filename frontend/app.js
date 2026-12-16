@@ -1,7 +1,7 @@
 import { drawSeason } from './season.js';
-import { renderSetup, startSetup } from './setup.js';
+import { dropTrial, renderSetup, startSetup, trial } from './setup.js';
 import { weatherStrip } from './sky.js';
-import { STATUS, statusDot, texture } from './tiles.js';
+import { STATUS, statusDot, tile } from './tiles.js';
 import { $, DAY, asDate, dayName, esc, fmt, plural, shortDay, toIso } from './format.js';
 
 let options;
@@ -80,18 +80,11 @@ function bar(f) {
   return `<span class="bar ${f.status}"><i style="width:${Math.min(100, Number(f.moisture))}%"></i>${mark}</span>`;
 }
 
-function tile(f, pressed, title, text, id, index) {
-  return `<button class="field fill-${f.status}" type="button" data-field="${esc(f.id)}" aria-pressed="${pressed}">
-    ${texture(f, id, index)}${statusDot(f.status)}
-    <span class="plate"><strong>${title}</strong>${text}</span>
-  </button>`;
-}
-
 function renderFields() {
   // Redrawing replaces the buttons, so remember which one had the keyboard focus.
-  const group = document.activeElement?.closest('#fields, #setup-fields, #summary')?.id;
+  const group = document.activeElement?.closest('#fields, #summary')?.id;
   const focused = document.activeElement?.dataset.field;
-  const views = farm.fields.map((f) => ({ f, pressed: f.id === selected, verdict: verdict(f), label: esc(f.crop_label ?? f.name) }));
+  const views = farm.fields.map((f) => ({ f, pressed: f.id === selected, verdict: verdict(f), label: f.crop_label ?? f.name }));
 
   $('fields').innerHTML = views
     .map(({ f, pressed, verdict: [, text], label }, i) => tile(f, pressed, label, text, `today-${i}`, i))
@@ -101,15 +94,11 @@ function renderFields() {
     .map(({ f, pressed, verdict: [kind, text], label }) => `
       <button class="zone" type="button" data-field="${esc(f.id)}" aria-pressed="${pressed}">
         ${statusDot(f.status)}
-        <span><b>${esc(f.name)}</b><small>${f.crop_label ? label : 'No crop set'}</small></span>
+        <span><b>${esc(f.name)}</b><small>${f.crop_label ? esc(label) : 'No crop set'}${f.uv_peak == null ? '' : `, <span class="uv">UV ${fmt(f.uv_peak)}</span>`}</small></span>
         ${bar(f)}
         <span class="left ${f.status}">${f.moisture == null ? '' : `${fmt(f.moisture)}%`}</span>
         <span class="do ${kind}">${text}</span>
       </button>`)
-    .join('');
-
-  $('setup-fields').innerHTML = views
-    .map(({ f, pressed, label }, i) => tile(f, pressed, f.crop_label ? label : 'Not set up', esc(f.name), `setup-${i}`, i))
     .join('');
 
   if (group && focused) $(group).querySelector(`[data-field="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
@@ -117,12 +106,15 @@ function renderFields() {
 
 function renderAlerts() {
   const alerts = [];
+  const rain = farm.hours.slice(0, 6).find((h) => h.rain_chance >= 60);
+  if (rain) alerts.push(['rain', rain === farm.hours[0] ? 'Rain likely this hour' : `Rain likely from ${rain.time.slice(11)}`, `${fmt(rain.rain_chance)}% chance. The advice already counts the rain that is forecast.`]);
   for (const id of farm.due) {
     const f = farm.fields.find((x) => x.id === id);
     alerts.push(['water', `${f.crop_label} in ${f.name}: water needed`, `${fmt(f.moisture)}% left. Put on ${fmt(f.calculation.apply_mm)} mm today.`]);
   }
   for (const f of farm.fields) {
-    if (f.status === 'wet') alerts.push(['wet', `${f.name} is too wet`, `${fmt(f.moisture)}%, more than the soil can keep. Do not water.`]);
+    if (f.status === 'wet') alerts.push(['wet', `${f.name} is too wet`, `${fmt(f.moisture)}%, more than the soil can keep. Roots can rot, so do not water.`]);
+    if (f.blight_risk) alerts.push(['blight', `Blight weather for the potatoes in ${f.name}`, 'Two warm, humid days in a row, which meets the Hutton Criteria. Check the leaves.']);
     if (f.calculation?.rain_decides) alerts.push(['fine', `${f.crop_label} in ${f.name} can wait for rain`, `${fmt(f.calculation.rain_mm)} mm of useful rain is due in three days.`]);
   }
   $('alerts').innerHTML = alerts.length
@@ -138,12 +130,10 @@ function choose(id, panel) {
   if (panel && matchMedia('(max-width: 960px)').matches) $(panel).scrollIntoView({ block: 'start' });
 }
 
-for (const [section, panel] of [['monitor', 'working'], ['setup', 'editor']]) {
-  $(section).addEventListener('click', (event) => {
-    const button = event.target.closest('[data-field]');
-    if (button) choose(button.dataset.field, panel);
-  });
-}
+$('monitor').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-field]');
+  if (button) choose(button.dataset.field, 'working');
+});
 
 $('weather').addEventListener('click', (event) => {
   const day = event.target.closest('button')?.dataset.day;
@@ -197,6 +187,20 @@ function calculation(f, c) {
   </table>`;
 }
 
+// Adafruit's scale for this sensor at the setting the sketch uses.
+const uvLevel = (n) => (n <= 560 ? 'low' : n <= 1120 ? 'moderate' : n <= 1494 ? 'high' : n <= 2054 ? 'very high' : 'extreme');
+
+function growing(f) {
+  const note = options.notes[f.crop];
+  if (!note && f.uv_peak == null) return '';
+  const guide = note ? ` The hackathon team's guide for this crop was ${fmt(note.uv_guide)}, which has no published source.` : '';
+  return `<h4>Growing notes</h4>
+    ${note ? `<p>${esc(note.tip)}</p>` : ''}
+    <table class="sum">${row('Strongest UV in the last day', 'A raw count from the sensor, not lux',
+      f.uv_peak == null ? 'No reading' : `${fmt(f.uv_peak)}, ${uvLevel(f.uv_peak)}`)}</table>
+    <p class="hint">The water advice does not use UV.${guide}</p>`;
+}
+
 function renderWorking() {
   const f = farm.fields.find((x) => x.id === selected);
   if (!f) return;
@@ -213,7 +217,7 @@ function renderWorking() {
   } else {
     html += `<p>There is no advice for this field yet. It needs:</p><ul>${f.missing.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${options.demo ? '' : '<button type="button" data-set-up>Set up this field</button>'}`;
   }
-  $('working').innerHTML = html;
+  $('working').innerHTML = html + growing(f);
 }
 
 // Tabs
@@ -291,17 +295,30 @@ function offline(error, again) {
   retry = setTimeout(again, 4000);
 }
 
-async function load(day, chooseField = false) {
+function showDate() {
+  const day = dayName(farm.date, { weekday: 'short', day: 'numeric', month: 'short', ...(options.demo && { year: 'numeric' }) });
+  const clock = options.demo ? '' : `, ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+  $('date').textContent = day + clock;
+}
+
+async function load(day = options.demo ? farm?.date : undefined, chooseField = false) {
   const turn = ++latestLoad;
   clearTimeout(retry);
   const on = day ? `on=${day}` : '';
   try {
-    const [nextFarm, nextSeason] = await Promise.all([api(`/api/farm?${on}`), api(`/api/season?days=${period}&${on}`)]);
+    const tried = options.demo && trial();
+    const [nextFarm, nextSeason] = await Promise.all([
+      api(`/api/farm?${on}`, tried ? 'POST' : 'GET', tried || undefined).catch((error) => {
+        if (tried && !(error instanceof TypeError)) dropTrial(); // settings from an older version
+        throw error;
+      }),
+      api(`/api/season?days=${period}&${on}`),
+    ]);
     if (turn !== latestLoad) return; // a newer day was chosen while this one loaded
     [farm, season] = [nextFarm, nextSeason];
     if (chooseField || !selected) selected = farm.due[0] ?? selected ?? farm.fields[0]?.id;
-    badge(options.demo ? 'Demo' : 'Live', options.demo ? 'demo' : '');
-    $('date').textContent = dayName(farm.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    badge(options.demo ? (trial() ? 'Demo, changed' : 'Demo') : 'Live', options.demo ? 'demo' : '');
+    showDate();
     $('place').textContent = farm.place ?? 'No location set';
     weatherStrip(farm, options);
     renderAnswer();
@@ -344,12 +361,13 @@ async function start() {
     offline(error, start);
     return;
   }
-  $('longest').textContent = options.demo ? 'This season' : 'Last 12 months';
+  $('longest').textContent = options.demo ? 'This season' : '12 months';
   startSetup({ api, load, choose, options, ratesChanged: showSeason });
   if (options.demo) startReplay();
   else {
     load();
     setInterval(() => document.hidden || load(), 60000);
+    setInterval(() => farm && showDate(), 5000);
   }
 }
 

@@ -32,10 +32,17 @@ def add_reading(
         farm, today = get_farm(db), now.date()
         weather = weather_between(db, farm, today, today + timedelta(days=LOOK_AHEAD_DAYS - 1))
         view = field_view(plot, reading, weather, farm, today, now)
-        if view["status"] == "water":
-            c = view["calculation"]
+        if view["status"] in ("water", "wet"):
             plot.last_alert = now
             db.commit()
+        if view["status"] == "wet":
+            tasks.add_task(
+                send_alert,
+                f"{plot.name} is too wet",
+                f"{view['crop_label']}. The sensor reads {reading.moisture:.0f}%, more than the soil can keep. Do not water.",
+            )
+        elif view["status"] == "water":
+            c = view["calculation"]
             tasks.add_task(
                 send_alert,
                 f"{plot.name} needs {c['apply_mm']:.0f} mm of water",

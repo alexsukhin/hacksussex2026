@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -6,12 +6,13 @@ from sqlalchemy.orm import Session
 
 from app import config
 from app.database import get_db
+from app.growing_notes import NOTES
 from app.models import Plot, Watering, utcnow
-from app.schemas import FieldIn, PlaceIn, WateringIn
+from app.schemas import FieldsIn, PlaceIn, WateringIn
 from app.seed import DEMO_END, DEMO_OPENS_ON, DEMO_START
 from app.services import weather
 from app.services.agronomy import CROPS, SOILS
-from app.services.farm import end_of, farm_view, get_farm, season_view
+from app.services.farm import farm_view, get_farm, season_view
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
 
@@ -37,16 +38,29 @@ def options():
         "opens_on": DEMO_OPENS_ON if config.DEMO else date.today(),
         "water_price_per_m3": config.WATER_PRICE_PER_M3,
         "pump_kwh_per_m3": config.PUMP_KWH_PER_M3,
-        "crops": {k: c.label for k, c in CROPS.items()},
+        "power_price_per_kwh": config.POWER_PRICE_PER_KWH,
+        "notes": {k: {"uv_guide": uv, "tip": tip} for k, (uv, tip) in NOTES.items()},
+        "crops": {k: c.label for k, c in CROPS.items()} | {"other": "Other crop"},
         "soils": {k: label for k, (label, _) in SOILS.items()},
     }
+
+
+def demo_morning(day: date) -> datetime:
+    return datetime.combine(day, time(6))  # when the demo's sensors report
+
+
+def change_fields(db: Session, fields: FieldsIn) -> None:
+    for new in fields:
+        plot = find_field(new.id, db)
+        for name, value in new.model_dump(exclude={"id"}).items():
+            setattr(plot, name, value)
 
 
 @router.get("/farm")
 def get_farm_day(on: date | None = None, db: Session = Depends(get_db)):
     if config.DEMO:
         day = min(max(on or DEMO_OPENS_ON, DEMO_START), DEMO_END)
-        return {**farm_view(db, day, end_of(day)), "weather_problem": None}
+        return {**farm_view(db, day, demo_morning(day)), "weather_problem": None}
     farm, problem = get_farm(db), None
     try:
         weather.refresh(db, farm)
@@ -65,10 +79,20 @@ def get_season(on: date | None = None, days: int = Query(366, ge=7, le=366), db:
     return season_view(db, end - timedelta(days=days - 1), end)
 
 
-@router.put("/fields/{field_id}", status_code=204, dependencies=[Depends(live_only)])
-def edit_field(body: FieldIn, plot: Plot = Depends(find_field), db: Session = Depends(get_db)):
-    for name, value in body.model_dump().items():
-        setattr(plot, name, value)
+@router.post("/farm")
+def try_fields(fields: FieldsIn, on: date | None = None, db: Session = Depends(get_db)):
+    """The demo with a visitor's own field settings. They live in the visitor's browser and are never saved here."""
+    if not config.DEMO:
+        raise HTTPException(403, "Only the demo can try settings without saving them")
+    change_fields(db, fields)
+    view = get_farm_day(on, db)
+    db.rollback()
+    return view
+
+
+@router.put("/fields", status_code=204, dependencies=[Depends(live_only)])
+def edit_fields(fields: FieldsIn, db: Session = Depends(get_db)):
+    change_fields(db, fields)  # all or none: nothing is saved if one field is unknown
     db.commit()
 
 

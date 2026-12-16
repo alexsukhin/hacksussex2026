@@ -1,5 +1,6 @@
 """Daily weather from Open-Meteo, which needs no key. https://open-meteo.com/en/docs"""
-from datetime import date, timedelta
+from collections import Counter
+from datetime import date, datetime, timedelta
 from threading import Lock
 
 import httpx
@@ -50,6 +51,7 @@ def _refresh(db: Session, farm: Farm) -> None:
                 "latitude": farm.lat,
                 "longitude": farm.lon,
                 "daily": ",".join(FIELDS.values()),
+                "hourly": "temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,cloud_cover,is_day",
                 "past_days": 92,
                 "forecast_days": 5,
                 "timezone": "auto",
@@ -58,20 +60,43 @@ def _refresh(db: Session, farm: Farm) -> None:
         )
         days = [date.fromisoformat(d) for d in data["daily"]["time"]]
         columns = {ours: data["daily"][theirs] for ours, theirs in FIELDS.items()}
+        hours = list(zip(*data["hourly"].values(), strict=True))
+        offset = timedelta(seconds=data["utc_offset_seconds"])
     except (httpx.HTTPError, KeyError, ValueError) as error:
         raise WeatherUnavailable("Open-Meteo did not answer") from error
 
+    humid = Counter(time[:10] for time, _, humidity, *_ in hours if humidity is not None and humidity >= 90)
     for i, day in enumerate(days):
-        db.merge(WeatherDay(day=day, **{k: v[i] for k, v in columns.items()}))
+        db.merge(WeatherDay(day=day, humid_hours=humid[str(day)], **{k: v[i] for k, v in columns.items()}))
     farm.elevation = data.get("elevation", farm.elevation or 0)
     farm.weather_fetched_at = utcnow()
+    farm.hourly = [
+        {"time": time, "utc": (datetime.fromisoformat(time) - offset).isoformat(), "temp": temp, "rain_mm": rain,
+         "rain_chance": chance, "sky": hour_sky(rain, cloud, light)}
+        for time, temp, _, rain, chance, cloud, light in hours
+        if None not in (temp, rain, chance, cloud, light) and datetime.fromisoformat(time) - offset > utcnow() - REFRESH_AFTER
+    ]
     db.commit()
+
+
+def hour_sky(rain: float, cloud: float, light: int) -> str:
+    if rain >= 0.2:
+        return "rain"
+    if cloud >= 70 or (cloud >= 30 and not light):
+        return "cloud"
+    return "mixed" if cloud >= 30 else "sun" if light else "moon"
+
+
+def next_hours(farm: Farm) -> list[dict]:
+    """The next 24 hours, starting with this one."""
+    start = (utcnow() - timedelta(hours=1)).isoformat()
+    return [h for h in farm.hourly or [] if h["utc"] > start][:24]
 
 
 def forget(db: Session, farm: Farm) -> None:
     """Old weather belongs to the old location."""
     db.execute(delete(WeatherDay))
-    farm.weather_fetched_at = None
+    farm.weather_fetched_at = farm.hourly = None
 
 
 def search(query: str) -> list[dict]:

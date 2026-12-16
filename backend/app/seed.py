@@ -2,8 +2,9 @@
 import csv
 import random
 from datetime import date, datetime, time, timedelta
+from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select, text
 
 from app.config import DEMO, ROOT
 from app.database import Base, SessionLocal, engine
@@ -29,8 +30,17 @@ DEMO_FIELDS = [
 ]
 
 
+def add_new_columns() -> None:
+    """create_all makes missing tables but not missing columns, so a farm set up before these would not open."""
+    with engine.begin() as connection:
+        for table, column, kind in (("farm", "hourly", "JSON"), ("weather_days", "humid_hours", "INTEGER")):
+            if column not in {c["name"] for c in inspect(connection).get_columns(table)}:
+                connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {kind}"))
+
+
 def prepare() -> None:
     Base.metadata.create_all(engine)
+    add_new_columns()
     with SessionLocal() as db:
         empty = db.scalar(select(Plot).limit(1)) is None
         if DEMO and empty:
@@ -59,25 +69,30 @@ def seed_demo(db) -> None:
                     wind_10m=float(row["wind_10m_ms"]),
                     solar=float(row["solar_mj_m2"]),
                     rain=float(row["rain_mm"]),
+                    humid_hours=int(row["humid_hours"]),
                 )
             )
     names = ("position", "name", "crop", "soil", "area_ha", "planted_on")
-    plots = [Plot(**dict(zip(names, values, strict=True))) for values in DEMO_FIELDS]
+    # The same ids every time, so settings a visitor is trying still fit after a restart.
+    plots = [Plot(id=UUID(int=values[0]), **dict(zip(names, values, strict=True))) for values in DEMO_FIELDS]
     db.add_all(plots)
     db.flush()
 
     weather = weather_between(db, farm, DEMO_START, DEMO_END + timedelta(days=LOOK_AHEAD_DAYS))
     rng = random.Random(2026)
+    afternoon = random.Random(13)
     short = {p.id: 12.0 + 3 * p.position % 10 for p in plots}  # mm below field capacity on day one
+    solar = {w.day: w.solar for w in db.scalars(select(WeatherDay))}
     day = DEMO_START
     while day <= DEMO_END:
         et0, rain = weather[day]
-        waiting = []
+        waiting, moisture_now = [], {}
         for p in plots:
             crop, age = CROPS[p.crop], (day - p.planted_on).days
             growing = agronomy.is_growing(crop, age)
             usable = agronomy.usable_water(crop, p.soil, age)
             moisture = max(2.0, min(118.0, 100 * (1 - short[p.id] / usable) + rng.gauss(0, 1.2)))
+            moisture_now[p.id] = moisture
             db.add(Reading(plot_id=p.id, moisture=round(moisture, 1), taken_at=datetime.combine(day, time(6))))
             if growing:
                 ahead = [weather[day + timedelta(days=i)] for i in range(LOOK_AHEAD_DAYS)]
@@ -91,6 +106,10 @@ def seed_demo(db) -> None:
             kc = agronomy.crop_coefficient(crop, age) if agronomy.is_growing(crop, age) else 0.15  # bare soil
             if p.id in watered:
                 db.add(Watering(plot_id=p.id, day=day, mm=watered[p.id]))
+            # A second reading after lunch, when the sun is strongest. A clear June day brings about 30 MJ per m2.
+            later = moisture_now[p.id] - 50 * et0 * kc / agronomy.usable_water(crop, p.soil, age)
+            uv = round(1200 * solar[day] / 30 * afternoon.uniform(0.94, 1.06))
+            db.add(Reading(plot_id=p.id, moisture=round(max(2.0, later), 1), light=uv, taken_at=datetime.combine(day, time(13))))
             change = et0 * kc - agronomy.effective_rain(rain, et0) - watered.get(p.id, 0) * SPRINKLER_EFFICIENCY
             usable = agronomy.usable_water(crop, p.soil, age)
             short[p.id] = min(0.95 * usable, max(-0.15 * usable, short[p.id] + change))

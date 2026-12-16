@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.services.agronomy import (
-    CROPS, SOILS, Weather, advise, crop_coefficient, effective_rain, growth, is_growing, reference_et, season_length,
+    CROPS, SOILS, Weather, advise, at_full_cover, in_summer_half, is_blight_day, crop_coefficient, effective_rain, growth, is_growing, reference_et, season_length,
     usable_water,
 )
 
@@ -91,3 +91,17 @@ def test_growth_follows_the_crop_stages():
     assert growth(POTATO, 0) == (0.1, 0)
     assert growth(POTATO, 65) == (1, 0)  # full cover once development ends
     assert growth(POTATO, 115)[1] == 0 and growth(POTATO, 144)[1] > 0.9
+
+
+def test_blight_days_follow_the_hutton_criteria():
+    assert is_blight_day(10, 6)
+    assert not is_blight_day(9.9, 24) and not is_blight_day(15, 5) and not is_blight_day(15, None)
+
+
+def test_full_cover_is_the_middle_stage():
+    assert [at_full_cover(POTATO, age) for age in (64, 65, 114, 115)] == [False, True, True, False]
+
+
+def test_the_weekly_schedule_only_runs_in_the_summer_half():
+    assert in_summer_half(date(2025, 7, 1), 52) and not in_summer_half(date(2025, 12, 1), 52)
+    assert in_summer_half(date(2025, 12, 1), -35) and not in_summer_half(date(2025, 7, 1), -35)

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, Uuid
+from sqlalchemy import Column, Date, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Uuid
 
 from app.database import Base
 
@@ -30,7 +30,7 @@ class Reading(Base):
     id = Column(Uuid, primary_key=True, default=uuid.uuid4)
     plot_id = Column(Uuid, ForeignKey("fields.id"), nullable=False)
     moisture = Column(Float, nullable=False)
-    light = Column(Integer)
+    light = Column(Integer)  # raw UV counts from a VEML6070, not lux
     taken_at = Column(DateTime, nullable=False, default=utcnow)
     __table_args__ = (Index("ix_reading_plot_time", "plot_id", "taken_at"),)
 
@@ -53,6 +53,7 @@ class WeatherDay(Base):
     wind_10m = Column(Float)
     solar = Column(Float)
     rain = Column(Float)
+    humid_hours = Column(Integer)  # hours at 90% relative humidity or more, for blight
 
 
 class Farm(Base):
@@ -63,3 +64,4 @@ class Farm(Base):
     lon = Column(Float)
     elevation = Column(Float)
     weather_fetched_at = Column(DateTime)
+    hourly = Column(JSON)  # the forecast hour by hour, in UTC

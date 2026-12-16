@@ -71,11 +71,18 @@
 
     <section id="setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
       <div class="heading">
-        <div><h2>Field configuration</h2><p class="hint">Choose a field to see or change what it grows</p></div>
+        <div><h2>Field configuration</h2><p class="hint">Choose one field, or several to change together</p></div>
       </div>
-      <p id="read-only" class="note" hidden>These are the demo's fields, so they cannot be changed. To set up your own, start GreenField with <code>python run.py --live</code>.</p>
+      <p id="trial" class="note" hidden><span>Try it out. Changes here are a temporary copy in this browser tab and nobody else sees them. The sensor readings and Statistics stay as they were.</span> <button type="button" id="reset" hidden>Reset the demo</button></p>
       <div class="layout">
-        <div id="setup-fields" class="tiles"></div>
+        <div class="picker">
+          <div class="tools">
+            <button type="button" id="several" aria-pressed="false">Choose several</button>
+            <button type="button" id="all">Choose all</button>
+            <span id="count" role="status"></span>
+          </div>
+          <div id="setup-fields" class="tiles"></div>
+        </div>
         <div class="side">
         <section class="card" id="editor" aria-label="Field details"></section>
         <section class="card" aria-labelledby="place-title">
@@ -91,9 +98,10 @@
           <h3 id="rates-title">Your rates</h3>
           <p class="hint">Turn saved water into money and energy on the Statistics page. Kept in this browser only.</p>
           <form id="rates-form">
-            <label>Water, £ per m³ <input name="price" type="number" min="0" max="100" step="any"></label>
+            <label class="full">Water, £ per m³ <input name="price" type="number" min="0" max="100" step="any"></label>
             <label>Pumping, kWh per m³ <input name="energy" type="number" min="0" max="100" step="any"></label>
-            <button type="submit">Save</button>
+            <label>Electricity, £ per kWh <input name="power" type="number" min="0" max="100" step="any"></label>
+            <button type="submit">Save rates</button>
           </form>
         </section>
         </div>
@@ -104,9 +112,10 @@
       <div class="heading">
         <div><h2>Statistics and savings</h2><p class="hint" id="period-text"></p></div>
         <div class="periods" role="group" aria-label="Period">
-          <button type="button" data-days="30" aria-pressed="false">Last 30 days</button>
-          <button type="button" data-days="90" aria-pressed="false">Last 90 days</button>
-          <button type="button" data-days="366" aria-pressed="true" id="longest">Last 12 months</button>
+          <button type="button" data-days="7" aria-pressed="false">7 days</button>
+          <button type="button" data-days="30" aria-pressed="false">30 days</button>
+          <button type="button" data-days="90" aria-pressed="false">90 days</button>
+          <button type="button" data-days="366" aria-pressed="true" id="longest">12 months</button>
         </div>
       </div>
       <div id="figures"></div>
@@ -119,10 +128,14 @@
         </section>
         <section class="card" aria-labelledby="breakdown-title">
           <h3 id="breakdown-title">Field by field</h3>
-          <p class="hint">Share of days in the optimal range, and water pumped</p>
+          <p class="hint">Share of days in the optimal range, and water pumped with the saving</p>
           <div id="breakdown"></div>
         </section>
       </div>
+      <section class="card basis" aria-labelledby="basis-title">
+        <h3 id="basis-title">What the savings are compared with</h3>
+        <div id="basis"></div>
+      </section>
     </section>
   </main>
 

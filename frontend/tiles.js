@@ -1,4 +1,5 @@
 // The look of a field tile: its status, and the crop's own rows drawn from above.
+import { esc } from './format.js';
 
 export const STATUS = {
   fine: { label: 'Optimal', icon: '<path d="m4 8.500 2.700 2.700L12 5.500"/>' },
@@ -8,8 +9,14 @@ export const STATUS = {
   unknown: { label: 'Unset', icon: '<path d="M6 6.200a2 2 0 1 1 2.600 1.900q-.6.300-.6 1.200M8 11.600v.1"/>' },
 };
 
-export const statusDot = (status) =>
-  `<svg class="dot ${status}" viewBox="0 0 16 16" aria-hidden="true">${STATUS[status].icon}</svg>`;
+// Alerts that are not about one field's moisture.
+const NOTICES = {
+  rain: '<path d="M5 9a2.500 2.500 0 0 1 0-5 3.300 3.300 0 0 1 6.300.6A2.200 2.200 0 0 1 11 9ZM6 11l-.6 1.700M10 11l-.6 1.700"/>',
+  blight: '<path d="M4 12C3 7 6 4 12 4c0 6-3 9-8 8Zm0 0 4-4"/>',
+};
+
+export const statusDot = (kind) =>
+  `<svg class="dot ${kind}" viewBox="0 0 16 16" aria-hidden="true">${STATUS[kind]?.icon ?? NOTICES[kind]}</svg>`;
 
 // Row spacing and plant shape differ by crop, as they do in a field.
 const CROPS = {
@@ -55,11 +62,18 @@ function plants(crop, cover, ripe) {
 
 const ANGLES = [-32, 24, -58, 62, -18, 38, -44, 14, -66];
 
-export function texture(field, name, index) {
+function texture(field, name, index) {
   const id = `rows-${name}`;
   const planted = field.growth && CROPS[field.crop];
   const { art, width, height } = planted
     ? plants(field.crop, ...field.growth)
     : { art: '<path d="M0 4H20" stroke="#2c1a0e" stroke-opacity=".13" stroke-width="2"/>', width: 20, height: 8 };
   return `<svg class="rows" aria-hidden="true"><defs><pattern id="${id}" width="${width}" height="${height}" patternUnits="userSpaceOnUse" patternTransform="rotate(${ANGLES[index % 9]})">${art}</pattern></defs><rect width="100%" height="100%" fill="url(#${id})"/></svg>`;
+}
+
+export function tile(f, pressed, title, text, id, index) {
+  return `<button class="field fill-${f.status}" type="button" data-field="${esc(f.id)}" aria-pressed="${pressed}">
+    ${texture(f, id, index)}${statusDot(f.status)}
+    <span class="plate"><strong>${esc(title)}</strong>${esc(text)}</span>
+  </button>`;
 }
