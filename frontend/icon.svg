@@ -1,1 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#2f6b3c" d="M1 1h6v6H1zM9 9h6v6H9z"/><path fill="#7a5637" d="M9 1h6v6H9zM1 9h6v6H1z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#3d7a4f"/><path d="M8 14V6.500M8 7C8 4 6 2.500 3 2.500 3 5.500 5 7 8 7Zm0 3c0-2.500 1.500-4 5-4 0 3-2 4-5 4Z" fill="#fff" stroke="#fff"/></svg>

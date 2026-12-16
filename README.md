@@ -2,7 +2,7 @@
 
 GreenField works out which fields need water today, how much, and why. Soil sensors post moisture readings, the server combines them with the weather forecast, and the page shows the answer with the working beside it.
 
-![The dashboard: water the potatoes, 23 mm, with a plan of nine fields and the calculation](docs/screenshot.png)
+![The dashboard: water the potatoes, 23 mm, above a grid of nine fields and the zone summary](docs/screenshot.png)
 
 ## Run it
 
@@ -23,7 +23,7 @@ python run.py --live --new-key 1     # prints the key for field 1's sensor, once
 python run.py --live
 ```
 
-Set the farm's location and each field's crop, soil, planting date and area on the page. Until a field has everything the calculation needs, the page lists what is missing and gives no advice for it.
+Set the farm's location and each field's crop, soil, planting date and area under Configuration. Until a field has everything the calculation needs, the page lists what is missing and gives no advice for it.
 
 To send readings without an Arduino, run `python hardware/mock_hardware.py --key THE_KEY`.
 
@@ -83,4 +83,4 @@ Tests, including FAO-56's own worked example:
 
 GreenField was built at HackSussex 2026 by Alexander Sukhin, katherine, Lewis Corry and Hasan Naqvi ([Devpost](https://devpost.com/software/greenfield)). The hackathon version is the earlier history of this repository. This version came later and reworked the calculation, the server and the page.
 
-Weather data is from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The typeface is Alegreya Sans by Juan Pablo del Peral, under the [SIL Open Font License](frontend/fonts/OFL.txt).
+Weather data is from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The typeface is [Inter](https://rsms.me/inter/) by Rasmus Andersson, under the [SIL Open Font License](frontend/fonts/OFL.txt).

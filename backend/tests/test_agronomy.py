@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.services.agronomy import (
-    CROPS, SOILS, Weather, advise, crop_coefficient, effective_rain, is_growing, reference_et, season_length,
+    CROPS, SOILS, Weather, advise, crop_coefficient, effective_rain, growth, is_growing, reference_et, season_length,
     usable_water,
 )
 
@@ -85,3 +85,9 @@ def test_advice_never_overfills_the_soil(crop, soil):
         for moisture in range(0, 101, 10):
             a = advise(crop, soil, age, moisture, DRY_DAYS)
             assert 0 <= a.root_mm <= a.short_mm + 1e-9 <= a.usable_mm + 1e-6
+
+
+def test_growth_follows_the_crop_stages():
+    assert growth(POTATO, 0) == (0.1, 0)
+    assert growth(POTATO, 65) == (1, 0)  # full cover once development ends
+    assert growth(POTATO, 115)[1] == 0 and growth(POTATO, 144)[1] > 0.9

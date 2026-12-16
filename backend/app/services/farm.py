@@ -31,6 +31,23 @@ def weather_between(db: Session, farm: Farm, start: date, end: date) -> dict[dat
     return {w.day: (agronomy.reference_et(w, farm.lat, farm.elevation or 0), w.rain) for w in complete}
 
 
+def days_around(db: Session, farm: Farm, on: date) -> list[dict]:
+    """The weather strip: the last nine days, today and the next four, where known."""
+    if farm.lat is None:
+        return []
+    rows = db.scalars(
+        select(WeatherDay)
+        .where(WeatherDay.day.between(on - timedelta(days=9), on + timedelta(days=4)))
+        .order_by(WeatherDay.day)
+    )
+    strip = []
+    for w in filter(None, map(as_weather, rows)):
+        clear = w.solar / agronomy.clear_sky_radiation(w.day, farm.lat, farm.elevation or 0)
+        sky = "rain" if w.rain >= 1 else "sun" if clear > 0.7 else "mixed" if clear > 0.4 else "cloud"
+        strip.append({"day": w.day, "t_max": round(w.t_max), "rain_mm": round(w.rain, 1), "sky": sky})
+    return strip
+
+
 def latest_readings(db: Session, until: datetime) -> dict:
     """One query for every field, instead of one query each."""
     newest = (
@@ -59,6 +76,7 @@ def field_view(plot: Plot, reading: Reading | None, weather: dict, farm: Farm, o
         "area_ha": plot.area_ha,
         "planted_on": plot.planted_on,
         "age_days": age,
+        "growth": agronomy.growth(crop, age) if crop and age is not None and agronomy.is_growing(crop, age) else None,
         "moisture": reading.moisture if reading else None,
         "light": reading.light if reading else None,
         "read_at": reading.taken_at if reading else None,
@@ -129,6 +147,7 @@ def farm_view(db: Session, on: date, now: datetime) -> dict:
         "demo": config.DEMO,
         "place": farm.place,
         "fields": fields,
+        "days": days_around(db, farm, on),
         "due": [f["id"] for f in due],
         "today": {"et0_mm": round(today[0], 1), "rain_mm": round(today[1], 1)} if today else None,
         "rain_ahead_mm": round(sum(r for _, r in weather.values()), 1) if len(weather) == LOOK_AHEAD_DAYS else None,

@@ -6,63 +6,94 @@
   <title>GreenField</title>
   <meta name="description" content="Works out which fields need water today, how much, and why.">
   <link rel="icon" href="icon.svg">
-  <link rel="preload" href="fonts/alegreya-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" type="module"></script>
 </head>
 <body>
   <header>
-    <strong>GreenField</strong>
-    <span id="place"></span>
+    <div class="logo">Green<span>Field</span></div>
+    <span id="badge" class="badge" hidden></span>
+    <div class="meta"><div id="date"></div><div id="place"></div></div>
   </header>
 
+  <div id="weather" aria-label="Daily weather"></div>
+
+  <nav role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-monitor" aria-controls="monitor" aria-selected="true"><svg viewBox="0 0 20 20"><path d="M10 18V8M10 9C10 5 7 3 3 3c0 4 3 6 7 6Zm0 3c0-3 2-5 7-5 0 4-3 5-7 5Z"/></svg>Field monitor</button>
+    <button role="tab" id="tab-setup" aria-controls="setup" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20"><path d="M3 6h7m4 0h3M3 14h3m4 0h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg>Configuration</button>
+    <button role="tab" id="tab-season" aria-controls="season" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20"><path d="M3 17h14M5 14V9m5 5V4m5 10V7"/></svg>Statistics</button>
+  </nav>
+
   <main>
-    <section id="today" aria-live="polite">
-      <h1 id="answer">Checking the fields</h1>
-      <p id="reason" class="lead"></p>
-      <p id="problem" class="notice" hidden></p>
-    </section>
-
-    <section id="replay" hidden>
-      <div class="days">
-        <button id="back" type="button" aria-label="Previous day"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
-        <label for="day" id="day-name"></label>
-        <button id="forward" type="button" aria-label="Next day"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
-        <input id="day" type="range" min="0" step="1">
+    <section id="monitor" role="tabpanel" aria-labelledby="tab-monitor">
+      <div class="today">
+        <div aria-live="polite">
+          <h1 id="answer">Checking the fields</h1>
+          <p id="reason"></p>
+          <p id="problem" hidden></p>
+        </div>
+        <div id="replay" hidden>
+          <div class="days">
+            <button id="back" type="button" aria-label="Previous day"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+            <label for="day" id="day-name"></label>
+            <button id="forward" type="button" aria-label="Next day"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+          </div>
+          <input id="day" type="range" min="0" step="1">
+          <p>Demo. Real 2025 weather from near Ely, with simulated fields and sensors.</p>
+        </div>
       </div>
-      <p class="small">Demo. The weather is real, from near Ely in 2025. The fields and their sensor readings are simulated.</p>
-    </section>
 
-    <div class="farm">
-      <section aria-labelledby="fields-title">
-        <h2 id="fields-title">Fields</h2>
+      <div class="heading">
+        <div>
+          <h2>Field monitor</h2>
+          <p class="hint">Choose a field to see its working</p>
+        </div>
+        <ul class="legend" id="legend"></ul>
+      </div>
+
+      <div class="layout">
         <div id="fields"></div>
-        <p class="small key">
-          <span class="scale" aria-hidden="true"><i style="width:60%"></i><b style="left:40%"></b></span>
-          Usable water left in the soil. The crop starts to suffer below the line.
-        </p>
-      </section>
-      <section id="working" aria-live="polite"></section>
-    </div>
-
-    <section id="season" aria-labelledby="season-title">
-      <h2 id="season-title">Season so far</h2>
-      <p id="season-text" class="wide"></p>
-      <div id="chart"></div>
-      <details id="season-table"><summary>Show as a table</summary><div></div></details>
+        <section class="card" aria-labelledby="summary-title">
+          <h3 id="summary-title">Zone summary</h3>
+          <div id="summary"></div>
+          <p class="hint">Percent is usable water left in the soil. Below the mark on the bar, the crop starts to suffer.</p>
+        </section>
+        <section class="card" aria-labelledby="alerts-title">
+          <h3 id="alerts-title">Active alerts</h3>
+          <div id="alerts"></div>
+        </section>
+        <section class="card" id="working" aria-live="polite"></section>
+      </div>
     </section>
 
-    <section id="setup" hidden aria-labelledby="setup-title">
-      <h2 id="setup-title">Farm location</h2>
-      <form id="place-form">
-        <label>Nearest town <input name="q" required minlength="2" maxlength="80" autocomplete="off"></label>
-        <button type="submit">Find</button>
-      </form>
-      <div id="places"></div>
+    <section id="setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
+      <div class="heading"><div><h2>Field configuration</h2><p class="hint" id="setup-hint"></p></div></div>
+      <div class="layout" id="setup-forms" hidden>
+        <div class="card">
+          <h3>Farm location</h3>
+          <form id="place-form">
+            <label>Nearest town <input name="q" required minlength="2" maxlength="80" autocomplete="off"></label>
+            <button type="submit">Find</button>
+          </form>
+          <div id="places"></div>
+        </div>
+        <div class="card" id="editor"></div>
+      </div>
+    </section>
+
+    <section id="season" role="tabpanel" aria-labelledby="tab-season" hidden>
+      <div class="heading"><div><h2>Statistics and savings</h2><p class="hint">Estimates from the same calculation as the advice</p></div></div>
+      <div class="card">
+        <h3>Weekly water use</h3>
+        <p id="season-text"></p>
+        <div id="chart"></div>
+        <details id="season-table"><summary>Show as a table</summary><div></div></details>
+      </div>
     </section>
   </main>
 
-  <footer class="small">
+  <footer>
     Advice follows the <a href="https://www.fao.org/4/x0490e/x0490e00.htm">FAO-56</a> method and is an estimate, so check the soil before you water.
     Weather from <a href="https://open-meteo.com/">Open-Meteo</a>.
     <a href="https://github.com/alexsukhin/hacksussex2026">Source code</a>.

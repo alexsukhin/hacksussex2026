@@ -49,8 +49,8 @@ function drawChart(weeks) {
     const gap = w.rain_mm > 0.5 && w.irrigation_mm > 0.5 ? 2 : 0;
     const rainTop = y(w.rain_mm);
     const stackTop = y(w.rain_mm + w.irrigation_mm);
-    return `<rect x="${x(i) - bar / 2}" width="${bar}" y="${rainTop}" height="${y(0) - rainTop}" fill="var(--rain)"/>
-      <rect x="${x(i) - bar / 2}" width="${bar}" y="${stackTop}" height="${Math.max(0, rainTop - stackTop - gap)}" fill="var(--water)"/>
+    return `<rect x="${x(i) - bar / 2}" width="${bar}" y="${rainTop}" height="${y(0) - rainTop}" fill="var(--sky)"/>
+      <rect x="${x(i) - bar / 2}" width="${bar}" y="${stackTop}" height="${Math.max(0, rainTop - stackTop - gap)}" fill="var(--wet-ink)"/>
       ${i % labelEvery ? '' : `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${shortDay(w.week)}</text>`}`;
   });
   const points = weeks.map((w, i) => `${x(i)},${y(w.crop_use_mm)}`).join(' ');
@@ -60,12 +60,12 @@ function drawChart(weeks) {
   $('chart').innerHTML = `
     <div class="legend">
       <span><i class="stroke" style="background:var(--leaf)"></i>Crops used</span>
-      <span><i style="background:var(--water)"></i>Irrigation</span>
-      <span><i style="background:var(--rain)"></i>Useful rain</span>
+      <span><i style="background:var(--wet-ink)"></i>Irrigation</span>
+      <span><i style="background:var(--sky)"></i>Useful rain</span>
       <span class="small">mm a week reaching the roots, farm average</span>
     </div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly water used by the crops against irrigation and rain. The table below has the same numbers.">
-      ${grid}${bars.join('')}${line('var(--ground)', 6)}${line('var(--leaf)', 2.5)}${hits.join('')}
+      ${grid}${bars.join('')}${line('var(--card)', 6)}${line('var(--leaf)', 2.5)}${hits.join('')}
     </svg>
     <div id="tip" hidden></div>`;
 

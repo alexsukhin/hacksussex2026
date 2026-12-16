@@ -1,12 +1,13 @@
 import { drawSeason } from './season.js';
+import { weatherStrip } from './sky.js';
+import { STATUS, statusDot, texture } from './tiles.js';
 import { $, DAY, asDate, dayName, esc, fmt, plural, shortDay, toIso } from './format.js';
-
-const DROP = '<svg viewBox="0 0 12 16" aria-hidden="true"><path d="M6 0c3 4.4 6 7 6 10a6 6 0 0 1-12 0c0-3 3-5.6 6-10Z"/></svg>';
 
 let options;
 let farm;
 let selected = null;
 let latestLoad = 0;
+let latestSeason;
 
 async function api(path, method = 'GET', body) {
   const response = await fetch(path, {
@@ -59,46 +60,80 @@ function renderAnswer() {
 function verdict(f) {
   const c = f.calculation;
   if (f.watered_mm && !options.demo) return ['', `Watered ${fmt(f.watered_mm)} mm today`];
-  if (f.status === 'water') return ['water', `${DROP}Water ${fmt(c.apply_mm)} mm`];
-  if (f.status === 'wet') return ['', 'Too wet'];
+  if (f.status === 'water') return ['water', `Water ${fmt(c.apply_mm)} mm`];
+  if (f.status === 'wet') return ['wet', 'Too wet'];
   if (f.status === 'bare') return ['', 'Not growing'];
   if (f.status === 'unknown') return ['', 'Needs information'];
   if (c.rain_decides) return ['', 'Wait for rain'];
-  if (c.days_left == null || c.days_left > 10) return ['', 'Fine for 10 days or more'];
+  if (c.days_left == null || c.days_left > 10) return ['', 'Fine for 10+ days'];
   return ['', c.days_left ? `Fine for ${plural(c.days_left, 'day')}` : 'Fine today'];
 }
 
-function scale(f) {
-  if (f.moisture == null) return '<span class="scale none"></span>';
+function bar(f) {
+  if (f.moisture == null) return '<span></span>';
   const c = f.calculation;
   const mark = c ? `<b style="left:${100 - (100 * c.limit_mm) / c.usable_mm}%"></b>` : '';
-  return `<span class="scale"><i style="width:${Math.min(100, Number(f.moisture))}%"></i>${mark}</span>`;
+  return `<span class="bar ${f.status}"><i style="width:${Math.min(100, Number(f.moisture))}%"></i>${mark}</span>`;
 }
 
 function renderFields() {
-  const focused = document.activeElement?.dataset?.field;
-  $('fields').innerHTML = farm.fields
-    .map((f) => {
-      const [kind, text] = verdict(f);
-      return `<button class="field" type="button" data-field="${esc(f.id)}" aria-pressed="${f.id === selected}">
-        <span class="crop">${esc(f.crop_label ?? f.name)}</span>
-        <span class="name">${f.crop_label ? esc(f.name) : ''}</span>
-        <span class="level">${f.moisture == null ? 'No reading' : `${fmt(f.moisture)}% left`}</span>
-        <span class="do ${kind}">${text}</span>
-        ${scale(f)}
-      </button>`;
-    })
+  const focused = document.activeElement?.closest('#fields, #summary') && document.activeElement;
+  const views = farm.fields.map((f) => ({ f, pressed: f.id === selected, verdict: verdict(f), label: esc(f.crop_label ?? f.name) }));
+
+  $('fields').innerHTML = views
+    .map(({ f, pressed, verdict: [, text], label }, i) => `
+      <button class="field fill-${f.status}" type="button" data-field="${esc(f.id)}" aria-pressed="${pressed}">
+        ${texture(f, i)}${statusDot(f.status)}
+        <span class="plate"><strong>${label}</strong>${text}</span>
+      </button>`)
     .join('');
-  if (focused) $('fields').querySelector(`[data-field="${CSS.escape(focused)}"]`)?.focus();
+
+  $('summary').innerHTML = views
+    .map(({ f, pressed, verdict: [kind, text], label }) => `
+      <button class="zone" type="button" data-field="${esc(f.id)}" aria-pressed="${pressed}">
+        ${statusDot(f.status)}
+        <span><b>${esc(f.name)}</b><small>${f.crop_label ? label : 'No crop set'}</small></span>
+        ${bar(f)}
+        <span class="left ${f.status}">${f.moisture == null ? '' : `${fmt(f.moisture)}%`}</span>
+        <span class="do ${kind}">${text}</span>
+      </button>`)
+    .join('');
+
+  if (focused) document.querySelector(`#${focused.parentElement.id} [data-field="${CSS.escape(focused.dataset.field)}"]`)?.focus();
 }
 
-$('fields').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-field]');
-  if (!button) return;
-  selected = button.dataset.field;
+function renderAlerts() {
+  const alerts = [];
+  for (const id of farm.due) {
+    const f = farm.fields.find((x) => x.id === id);
+    alerts.push(['water', `${f.crop_label} in ${f.name}: water needed`, `${fmt(f.moisture)}% left. Put on ${fmt(f.calculation.apply_mm)} mm today.`]);
+  }
+  for (const f of farm.fields) {
+    if (f.status === 'wet') alerts.push(['wet', `${f.name} is too wet`, `${fmt(f.moisture)}%, more than the soil can keep. Do not water.`]);
+    if (f.calculation?.rain_decides) alerts.push(['fine', `${f.crop_label} in ${f.name} can wait for rain`, `${fmt(f.calculation.rain_mm)} mm of useful rain is due in three days.`]);
+  }
+  $('alerts').innerHTML = alerts.length
+    ? alerts.map(([kind, title, text]) => `<div class="alert">${statusDot(kind)}<div>${esc(title)}<small>${esc(text)}</small></div></div>`).join('')
+    : `<p class="quiet">${farm.fields.some((f) => f.calculation) ? 'No alerts. Every checked field has enough water.' : 'No alerts yet. Fields need setting up first.'}</p>`;
+}
+
+function choose(id, scroll) {
+  selected = id;
   renderFields();
   renderWorking();
-  if (matchMedia('(max-width: 800px)').matches) $('working').scrollIntoView({ behavior: 'smooth' });
+  if (scroll && matchMedia('(max-width: 960px)').matches) $('working').scrollIntoView({ block: 'start' });
+}
+
+$('monitor').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-field]');
+  if (button) choose(button.dataset.field, true);
+});
+
+$('weather').addEventListener('click', (event) => {
+  const day = event.target.closest('button')?.dataset.day;
+  if (!day) return;
+  $('day').value = Math.round((asDate(day) - asDate(options.first_day)) / DAY);
+  $('day').oninput();
 });
 
 // The working for one field
@@ -148,34 +183,45 @@ function renderWorking() {
     f.soil_label?.toLowerCase(),
     f.area_ha && `${fmt(f.area_ha, 1)} ha`,
   ];
-  let html = `<h2>${esc(f.name)}</h2><p class="small">${esc(facts.filter(Boolean).join(', '))}</p>`;
+  let html = `<h3>Working for ${esc(f.name)}</h3><p class="hint">${esc(facts.filter(Boolean).join(', '))}</p>`;
   if (f.calculation) html += calculation(f, f.calculation);
   else if (f.status === 'bare') {
     html += `<p>This crop ${f.age_days < 0 ? 'is not planted yet' : 'has finished growing'}, so it needs no water.</p>`;
   } else {
     html += `<p>There is no advice for this field yet. It needs:</p><ul>${f.missing.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`;
   }
-  $('working').innerHTML = options.demo ? html : html + forms(f);
+  $('working').innerHTML = html;
+  if (!options.demo && !$('editor').contains(document.activeElement)) $('editor').innerHTML = forms(f);
 }
 
 function forms(f) {
   const choices = (items, value) =>
     '<option value="">Choose</option>' +
     Object.entries(items).map(([k, v]) => `<option value="${esc(k)}" ${k === value ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  const fields = farm.fields.map((x) => `<option value="${esc(x.id)}" ${x.id === f.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
   return `
-    <details><summary>Record watering</summary>
-      <form data-save="watering"><label>Amount in mm <input name="mm" type="number" min="1" max="150" required></label>
-      <button type="submit">Save</button></form></details>
-    <details ${f.crop ? '' : 'open'}><summary>Field details</summary>
-      <form data-save="field">
-        <label class="full">Name <input name="name" maxlength="60" required value="${esc(f.name)}"></label>
-        <label>Crop <select name="crop" required>${choices(options.crops, f.crop)}</select></label>
-        <label>Soil <select name="soil" required>${choices(options.soils, f.soil)}</select></label>
-        <label>Planted on <input name="planted_on" type="date" required value="${esc(f.planted_on)}"></label>
-        <label>Area in hectares <input name="area_ha" type="number" min="0.01" max="1000" step="0.01" required value="${esc(f.area_ha)}"></label>
-        <button type="submit">Save</button>
-      </form></details>`;
+    <h3>Field details</h3>
+    <form data-save="field">
+      <label class="full">Field <select id="pick">${fields}</select></label>
+      <label class="full">Name <input name="name" maxlength="60" required value="${esc(f.name)}"></label>
+      <label>Crop <select name="crop" required>${choices(options.crops, f.crop)}</select></label>
+      <label>Soil <select name="soil" required>${choices(options.soils, f.soil)}</select></label>
+      <label>Planted on <input name="planted_on" type="date" required value="${esc(f.planted_on)}"></label>
+      <label>Area in hectares <input name="area_ha" type="number" min="0.01" max="1000" step="0.01" required value="${esc(f.area_ha)}"></label>
+      <button type="submit">Save</button>
+    </form>
+    <form data-save="watering">
+      <label>Record watering, in mm <input name="mm" type="number" min="1" max="150" required></label>
+      <button type="submit">Record</button>
+    </form>`;
 }
+
+$('editor').addEventListener('change', (event) => {
+  if (event.target.id !== 'pick') return;
+  const id = event.target.value;
+  event.target.blur();
+  choose(id);
+});
 
 async function save(form, action) {
   form.querySelector('[role=alert]')?.remove();
@@ -192,7 +238,7 @@ async function save(form, action) {
   }
 }
 
-$('working').addEventListener('submit', (event) => {
+$('editor').addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.target;
   const data = Object.fromEntries(new FormData(form));
@@ -224,6 +270,30 @@ $('place-form').addEventListener('submit', async (event) => {
   });
 });
 
+// Tabs
+
+const tabs = [...document.querySelectorAll('[role=tab]')];
+
+function openTab(tab) {
+  for (const t of tabs) {
+    t.setAttribute('aria-selected', t === tab);
+    t.tabIndex = t === tab ? 0 : -1;
+    $(t.getAttribute('aria-controls')).hidden = t !== tab;
+  }
+  if (tab.id === 'tab-season' && latestSeason) drawSeason(latestSeason); // it needs its real width
+}
+
+for (const [i, tab] of tabs.entries()) {
+  tab.onclick = () => openTab(tab);
+  tab.onkeydown = (event) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    const next = tabs[(i + step + tabs.length) % tabs.length];
+    next.focus();
+    openTab(next);
+  };
+}
+
 // Loading
 
 async function load(day, chooseField = false) {
@@ -234,13 +304,15 @@ async function load(day, chooseField = false) {
     if (turn !== latestLoad) return; // a newer day was chosen while this one loaded
     farm = nextFarm;
     if (chooseField || !selected) selected = farm.due[0] ?? selected ?? farm.fields[0]?.id;
-    const today = dayName(farm.date, { weekday: 'long', day: 'numeric', month: 'long' });
-    $('place').textContent = options.demo ? farm.place : `${farm.place ?? 'No location set'}, ${today}`;
+    $('date').textContent = dayName(farm.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    $('place').textContent = farm.place ?? 'No location set';
+    weatherStrip(farm, options);
     renderAnswer();
     renderFields();
-    // Leave a form alone while someone is filling it in.
-    if (!$('working').contains(document.activeElement)) renderWorking();
-    drawSeason(season);
+    renderAlerts();
+    renderWorking();
+    latestSeason = season;
+    if (!$('season').hidden) drawSeason(season);
   } catch {
     if (turn !== latestLoad) return;
     if (!farm) $('answer').textContent = 'Cannot reach the farm';
@@ -270,11 +342,21 @@ function startReplay() {
   show();
 }
 
+$('legend').innerHTML = Object.entries(STATUS)
+  .map(([key, { label }]) => `<li><i class="fill-${key}">${statusDot(key)}</i>${label}</li>`)
+  .join('');
+
 try {
   options = await api('/api/options');
+  $('badge').hidden = false;
+  $('badge').textContent = options.demo ? 'Demo' : 'Live';
+  $('badge').classList.toggle('demo', options.demo);
+  $('setup-forms').hidden = options.demo;
+  $('setup-hint').textContent = options.demo
+    ? 'The demo fields cannot be changed. Start GreenField with --live to set up your own.'
+    : 'Set the farm location, then what each field grows.';
   if (options.demo) startReplay();
   else {
-    $('setup').hidden = false;
     await load();
     setInterval(() => load(), 60000);
   }

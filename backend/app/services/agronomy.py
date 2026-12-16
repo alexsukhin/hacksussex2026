@@ -72,6 +72,20 @@ def saturation_vapour_pressure(t: float) -> float:
     return 0.6108 * math.exp(17.27 * t / (t + 237.3))  # eq. 11
 
 
+def clear_sky_radiation(day: date, latitude: float, elevation_m: float) -> float:
+    """Sunshine a cloudless day would bring, in MJ per m2."""
+    phi = math.radians(latitude)
+    angle = 2 * math.pi * day.timetuple().tm_yday / 365
+    distance = 1 + 0.033 * math.cos(angle)  # eq. 23
+    tilt = 0.409 * math.sin(angle - 1.39)  # eq. 24
+    sunset = math.acos(max(-1, min(1, -math.tan(phi) * math.tan(tilt))))  # eq. 25
+    ra = (  # eq. 21
+        24 * 60 / math.pi * 0.0820 * distance
+        * (sunset * math.sin(phi) * math.sin(tilt) + math.cos(phi) * math.cos(tilt) * math.sin(sunset))
+    )
+    return (0.75 + 2e-5 * elevation_m) * ra  # eq. 37
+
+
 def reference_et(w: Weather, latitude: float, elevation_m: float) -> float:
     """Water a short, well-watered lawn would use, in mm a day. FAO Penman-Monteith, eq. 6."""
     t = (w.t_max + w.t_min) / 2
@@ -83,16 +97,7 @@ def reference_et(w: Weather, latitude: float, elevation_m: float) -> float:
     ea = (e_min * w.rh_max / 100 + e_max * w.rh_min / 100) / 2  # eq. 17
     u2 = w.wind_10m * 4.87 / math.log(67.8 * 10 - 5.42)  # eq. 47
 
-    phi = math.radians(latitude)
-    angle = 2 * math.pi * w.day.timetuple().tm_yday / 365
-    distance = 1 + 0.033 * math.cos(angle)  # eq. 23
-    tilt = 0.409 * math.sin(angle - 1.39)  # eq. 24
-    sunset = math.acos(max(-1, min(1, -math.tan(phi) * math.tan(tilt))))  # eq. 25
-    ra = (  # eq. 21
-        24 * 60 / math.pi * 0.0820 * distance
-        * (sunset * math.sin(phi) * math.sin(tilt) + math.cos(phi) * math.cos(tilt) * math.sin(sunset))
-    )
-    clear_sky = (0.75 + 2e-5 * elevation_m) * ra  # eq. 37
+    clear_sky = clear_sky_radiation(w.day, latitude, elevation_m)
     cloud = 1.35 * min(w.solar / clear_sky, 1) - 0.35
     longwave = (  # eq. 39
         4.903e-9 * ((w.t_max + 273.16) ** 4 + (w.t_min + 273.16) ** 4) / 2 * (0.34 - 0.14 * math.sqrt(ea)) * cloud
@@ -123,6 +128,14 @@ def crop_coefficient(crop: Crop, age: int) -> float:
     if age < initial + development + mid:
         return middle
     return middle + (end - middle) * min(1, (age - initial - development - mid) / late)
+
+
+def growth(crop: Crop, age: int) -> tuple[float, float]:
+    """(ground covered, ripeness), each 0 to 1, from the Table 11 stages. Only for drawing the crop."""
+    initial, development, mid, late = crop.stages
+    cover = 0.1 + 0.9 * max(0, age - initial) / development
+    ripe = (age - initial - development - mid) / late
+    return round(min(1, cover), 2), round(min(1, max(0, ripe)), 2)
 
 
 def root_depth(crop: Crop, age: int) -> float:
