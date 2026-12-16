@@ -1,7 +1,26 @@
-from dotenv import load_dotenv
 import os
+from pathlib import Path
 
-load_dotenv()
+from dotenv import load_dotenv
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY")
+ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(ROOT / ".env")
+
+DEMO = os.getenv("GREENFIELD_MODE", "demo") != "live"
+
+# The demo never touches a real database, whatever DATABASE_URL says.
+DATABASE_URL = (
+    "sqlite://" if DEMO else os.getenv("DATABASE_URL") or f"sqlite:///{(ROOT / 'greenfield.db').as_posix()}"
+)
+
+CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
+
+
+def optional_number(name: str) -> float | None:
+    value = os.getenv(name, "").strip()
+    return float(value) if value else None
+
+
+WATER_PRICE_PER_M3 = optional_number("WATER_PRICE_PER_M3")
+PUMP_KWH_PER_M3 = optional_number("PUMP_KWH_PER_M3")
+ALERT_COOLDOWN_HOURS = optional_number("ALERT_COOLDOWN_HOURS") or 12

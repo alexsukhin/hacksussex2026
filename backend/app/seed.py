@@ -1,0 +1,97 @@
+"""Creates the tables, the nine fields, and in demo mode a whole simulated season."""
+import csv
+import random
+from datetime import date, datetime, time, timedelta
+
+from sqlalchemy import select
+
+from app.config import DEMO, ROOT
+from app.database import Base, SessionLocal, engine
+from app.models import Farm, Plot, Reading, Watering, WeatherDay
+from app.services import agronomy
+from app.services.agronomy import CROPS, LOOK_AHEAD_DAYS, SPRINKLER_EFFICIENCY
+from app.services.farm import weather_between
+
+DEMO_START, DEMO_END = date(2025, 4, 1), date(2025, 9, 12)
+DEMO_OPENS_ON = date(2025, 7, 1)
+
+# position, name, crop, soil, hectares, planted
+DEMO_FIELDS = [
+    (1, "Long Field", "wheat", "silt_loam", 6.4, date(2025, 3, 14)),
+    (2, "Church Piece", "barley", "loam", 4.1, date(2025, 3, 18)),
+    (3, "Mill Ground", "potatoes", "sandy_loam", 4.8, date(2025, 4, 10)),
+    (4, "Droveway", "oats", "loam", 3.9, date(2025, 3, 20)),
+    (5, "Twelve Acres", "maize", "loam", 4.9, date(2025, 4, 28)),
+    (6, "Fen Side", "sugar_beet", "silt_loam", 5.7, date(2025, 4, 2)),
+    (7, "Home Close", "peas", "sandy_loam", 2.6, date(2025, 4, 6)),
+    (8, "Windmill Hill", "rapeseed", "clay", 4.4, date(2025, 3, 16)),
+    (9, "Long Drain", "field_beans", "clay", 3.5, date(2025, 3, 22)),
+]
+
+
+def prepare() -> None:
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        if db.scalar(select(Plot).limit(1)):
+            return
+        if DEMO:
+            seed_demo(db)
+        else:
+            db.add_all(Plot(position=i, name=f"Field {i}") for i in range(1, 10))
+        db.commit()
+
+
+def seed_demo(db) -> None:
+    """Real weather, simulated soil. A pretend farmer follows the advice but can only water two fields a day."""
+    farm = Farm(id=1, place="Ely, Cambridgeshire", lat=52.40, lon=0.26, elevation=21)
+    db.add(farm)
+    with open(ROOT / "backend" / "data" / "weather_ely_2025.csv", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            db.add(
+                WeatherDay(
+                    day=date.fromisoformat(row["date"]),
+                    t_max=float(row["t_max_c"]),
+                    t_min=float(row["t_min_c"]),
+                    rh_max=float(row["rh_max_pct"]),
+                    rh_min=float(row["rh_min_pct"]),
+                    wind_10m=float(row["wind_10m_ms"]),
+                    solar=float(row["solar_mj_m2"]),
+                    rain=float(row["rain_mm"]),
+                )
+            )
+    names = ("position", "name", "crop", "soil", "area_ha", "planted_on")
+    plots = [Plot(**dict(zip(names, values))) for values in DEMO_FIELDS]
+    db.add_all(plots)
+    db.flush()
+
+    weather = weather_between(db, farm, DEMO_START, DEMO_END + timedelta(days=LOOK_AHEAD_DAYS))
+    rng = random.Random(2026)
+    short = {p.id: 12.0 + 3 * p.position % 10 for p in plots}  # mm below field capacity on day one
+    day = DEMO_START
+    while day <= DEMO_END:
+        et0, rain = weather[day]
+        waiting = []
+        for p in plots:
+            crop, age = CROPS[p.crop], (day - p.planted_on).days
+            growing = agronomy.is_growing(crop, age)
+            usable = agronomy.usable_water(crop, p.soil, age)
+            moisture = max(2.0, min(118.0, 100 * (1 - short[p.id] / usable) + rng.gauss(0, 1.2)))
+            db.add(Reading(plot_id=p.id, moisture=round(moisture, 1), taken_at=datetime.combine(day, time(6))))
+            if growing:
+                ahead = [weather[day + timedelta(days=i)] for i in range(LOOK_AHEAD_DAYS)]
+                advice = agronomy.advise(crop, p.soil, age, moisture, ahead)
+                if advice.action == "water":
+                    waiting.append(((advice.short_tonight_mm - advice.limit_mm) / advice.usable_mm, p, advice))
+        waiting.sort(key=lambda item: item[0], reverse=True)
+        watered = {p.id: round(a.apply_mm) for _, p, a in waiting[:2]}
+        for p in plots:
+            crop, age = CROPS[p.crop], (day - p.planted_on).days
+            kc = agronomy.crop_coefficient(crop, age) if agronomy.is_growing(crop, age) else 0.15  # bare soil
+            if p.id in watered:
+                db.add(Watering(plot_id=p.id, day=day, mm=watered[p.id]))
+            change = et0 * kc - agronomy.effective_rain(rain, et0) - watered.get(p.id, 0) * SPRINKLER_EFFICIENCY
+            usable = agronomy.usable_water(crop, p.soil, age)
+            short[p.id] = min(0.95 * usable, max(-0.15 * usable, short[p.id] + change))
+            if short[p.id] < 0:
+                short[p.id] *= 0.4  # anything above field capacity drains within a few days
+        day += timedelta(days=1)

@@ -1,40 +1,66 @@
-from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Date
-from sqlalchemy.sql import func
-from sqlalchemy.dialects.postgresql import UUID
-from app.database import Base
 import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, Uuid
+
+from app.database import Base
+
+
+def utcnow():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 
 class Plot(Base):
-    __tablename__ = "plots"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    name = Column(String, nullable=False)
-    crop_type = Column(String, nullable=False)
-    ideal_moisture = Column(Integer, nullable=False)
+    __tablename__ = "fields"
+    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    position = Column(Integer, nullable=False, unique=True)  # place on the plan, 1 to 9
+    name = Column(String(60), nullable=False)
+    crop = Column(String(20))
+    soil = Column(String(20))
+    area_ha = Column(Float)
+    planted_on = Column(Date)
+    key_hash = Column(String(64), unique=True)
+    last_alert = Column(DateTime)
+
 
 class Reading(Base):
-    __tablename__ = "readings"
-    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    plot_id = Column(UUID(as_uuid=True), ForeignKey("plots.id"))
-    moisture = Column(Integer, nullable=False)
-    light = Column(Integer, nullable=False)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    """Moisture is the share of usable soil water left: 0 = wilting point, 100 = field capacity."""
 
-class ZoneStat(Base):
-    __tablename__ = "zone_stats"
-    id               = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    plot_id          = Column(UUID(as_uuid=True), ForeignKey("plots.id"), nullable=False)
-    stat_date        = Column(Date, nullable=False)
-    reading_count    = Column(Integer, default=0)
-    avg_moisture     = Column(Float, default=0.0)
-    ideal_moisture   = Column(Integer, nullable=False)
-    water_saved_l    = Column(Float, default=0.0)
-    cost_saved_gbp   = Column(Float, default=0.0)
-    energy_saved_kwh = Column(Float, default=0.0)
-    optimal_readings = Column(Integer, default=0)
-    created_at       = Column(DateTime(timezone=True), server_default=func.now())
-    updated_at       = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    __tablename__ = "field_readings"
+    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    plot_id = Column(Uuid, ForeignKey("fields.id"), nullable=False)
+    moisture = Column(Float, nullable=False)
+    light = Column(Integer)
+    taken_at = Column(DateTime, nullable=False, default=utcnow)
+    __table_args__ = (Index("ix_reading_plot_time", "plot_id", "taken_at"),)
 
-class EmailLog(Base):
-    __tablename__ = "email_log"
-    plot_id    = Column(UUID(as_uuid=True), ForeignKey("plots.id"), primary_key=True)
-    last_sent  = Column(DateTime(timezone=True), nullable=False)
+
+class Watering(Base):
+    __tablename__ = "waterings"
+    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    plot_id = Column(Uuid, ForeignKey("fields.id"), nullable=False)
+    day = Column(Date, nullable=False, index=True)
+    mm = Column(Float, nullable=False)
+
+
+class WeatherDay(Base):
+    __tablename__ = "weather_days"
+    day = Column(Date, primary_key=True)
+    t_max = Column(Float)
+    t_min = Column(Float)
+    rh_max = Column(Float)
+    rh_min = Column(Float)
+    wind_10m = Column(Float)
+    solar = Column(Float)
+    rain = Column(Float)
+    is_forecast = Column(Boolean, nullable=False, default=False)
+
+
+class Farm(Base):
+    __tablename__ = "farm"
+    id = Column(Integer, primary_key=True, default=1)
+    place = Column(String(120))
+    lat = Column(Float)
+    lon = Column(Float)
+    elevation = Column(Float)
+    weather_fetched_at = Column(DateTime)

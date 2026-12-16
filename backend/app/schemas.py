@@ -1,44 +1,40 @@
-from pydantic import BaseModel
-from uuid import UUID
-from datetime import datetime, date
-from typing import Optional, List
+from datetime import date, datetime
+from typing import Literal
 
-class ReadingCreate(BaseModel):
-    plot_id: UUID
-    moisture: int
-    light: int
+from pydantic import BaseModel, Field
 
-class ReadingResponse(BaseModel):
-    id: UUID
-    plot_id: UUID
-    moisture: int
-    light: int
-    created_at: datetime
-    plot_name: Optional[str] = None
-    score: Optional[int] = None
-    status: Optional[str] = None
-    color: Optional[str] = None
-    class Config:
-        from_attributes = True
+from app.services.agronomy import CROPS, SOILS
 
-class ZoneStatResponse(BaseModel):
-    plot_id: UUID
-    stat_date: date
-    reading_count: int
-    avg_moisture: float
-    ideal_moisture: int
-    water_saved_l: float
-    cost_saved_gbp: float
-    energy_saved_kwh: float
-    optimal_readings: int
-    class Config:
-        from_attributes = True
+CropName = Literal[tuple(CROPS)]
+SoilName = Literal[tuple(SOILS)]
 
-class StatsSummaryResponse(BaseModel):
-    period_days: int
-    total_water_saved_l: float
-    total_cost_saved_gbp: float
-    total_energy_saved_kwh: float
-    overall_optimal_pct: float
-    daily_breakdown: List[dict]
-    zone_breakdown: List[dict]
+
+class ReadingIn(BaseModel):
+    """The key says which field this is, so the body does not have to."""
+
+    moisture: float = Field(ge=0, le=150, description="0 = wilting point, 100 = field capacity")
+    light: int | None = Field(default=None, ge=0, le=200_000)
+
+
+class ReadingOut(BaseModel):
+    field: str
+    moisture: float
+    taken_at: datetime
+
+
+class FieldIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    crop: CropName
+    soil: SoilName
+    area_ha: float = Field(gt=0, le=1000)
+    planted_on: date
+
+
+class WateringIn(BaseModel):
+    mm: float = Field(gt=0, le=150)
+
+
+class PlaceIn(BaseModel):
+    place: str = Field(min_length=1, max_length=120)
+    lat: float = Field(ge=-66, le=66)
+    lon: float = Field(ge=-180, le=180)
