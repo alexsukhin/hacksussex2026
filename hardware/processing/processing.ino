@@ -2,27 +2,22 @@
 #include <ArduinoJson.h>
 #include <Wire.h>
 #include "Adafruit_VEML6070.h"
+#include "secrets.h"  // copy secrets.example.h
 
 Adafruit_VEML6070 uv = Adafruit_VEML6070();
 
-const char* WIFI_SSID     = "Hasan";      // hotspot
-const char* WIFI_PASSWORD = "Flytrap1234";  // password
-const char* SERVER_HOST   = "172.20.10.2";          // laptop id on hotspot
-// ──────────────────────────────────────────────────────────
 
-const int   SERVER_PORT   = 8000;
-const char* SERVER_PATH   = "/readings/";
-
-const char* PLOT_ID = "950b5dd5-c2e6-4aeb-b2d0-8cf5b89c033e";
+const int   SERVER_PORT   = 5102;
+const char* SERVER_PATH   = "/readings";
 
 const int SOIL_SIG   = A0;
 const int SOIL_POWER = 7;
 
 // Send interval
-const unsigned long SEND_INTERVAL = 10000;
+const unsigned long SEND_INTERVAL = 10UL * 60 * 1000;  // soil changes slowly
 
 WiFiClient client;
-unsigned long lastSendTime = 0;
+unsigned long lastSendTime = 0 - SEND_INTERVAL;  // send once straight away
 
 void connectWiFi() {
   Serial.print("\nConnecting to: ");
@@ -49,21 +44,17 @@ void connectWiFi() {
   }
 }
 
-float mapMoistureExp(int raw) {
-    // Clamp to calibration bounds first
-    raw = constrain(raw, 27, 887);
-    
-    // Shift so raw starts at 1 (log(0) is undefined)
-    float shifted     = raw - 27 + 1;
-    float shiftedMax  = 887 - 27 + 1;
-    
-    // Log correction flattens the exponential curve
-    float logVal      = log(shifted);
-    float logMax      = log(shiftedMax);
-    
-    // Map to 0-100%
-    float moisture    = (logVal / logMax) * 100.0;
-    return constrain(moisture, 0.0, 100.0);
+// Calibrate both for each probe and field. They are raw probe readings:
+//   RAW_WILTING: soil so dry that plants wilt and do not recover overnight
+//   RAW_FULL:    a day or two after heavy rain, once the soil has stopped draining
+// These are the hackathon probe's limits in air and in water, so replace them.
+const int RAW_WILTING = 27;
+const int RAW_FULL    = 887;
+
+// 0 = wilting point, 100 = field capacity. The log flattens this probe's curve.
+float usableWaterPercent(int raw) {
+  float position = log(max(raw - RAW_WILTING + 1, 1)) / log(RAW_FULL - RAW_WILTING + 1.0);
+  return constrain(position * 100.0, 0.0, 150.0);
 }
 
 int readSoil() {
@@ -71,7 +62,7 @@ int readSoil() {
   delay(10);                      // Brief settle time
   int raw = analogRead(SOIL_SIG);
   digitalWrite(SOIL_POWER, LOW);  // Power off (reduces corrosion)
-  int moisture = (int) mapMoistureExp(raw);
+  int moisture = (int) usableWaterPercent(raw);
   return moisture;
 }
 
@@ -84,7 +75,6 @@ void postReading(int moisture, int light) {
 
   // Build JSON payload
   StaticJsonDocument<200> doc;
-  doc["plot_id"]  = PLOT_ID;
   doc["moisture"] = moisture;
   doc["light"]    = light; 
                         
@@ -101,7 +91,7 @@ void postReading(int moisture, int light) {
   if (!client.connect(SERVER_HOST, SERVER_PORT)) {
     Serial.println("Cannot reach server.");
     Serial.println("   Check SERVER_HOST is your laptop's hotspot IP.");
-    Serial.println("   Check FastAPI is running (uvicorn app.main:app).");
+    Serial.println("   Check GreenField is running with --live --host 0.0.0.0");
     return;
   }
 
@@ -109,6 +99,7 @@ void postReading(int moisture, int light) {
   client.println("POST " + String(SERVER_PATH) + " HTTP/1.0");
   client.println("Host: " + String(SERVER_HOST));
   client.println("Content-Type: application/json");
+  client.println("X-API-Key: " SENSOR_KEY);
   client.println("Connection: close");
   client.print("Content-Length: ");
   client.println(body.length());
@@ -123,7 +114,7 @@ void postReading(int moisture, int light) {
     String status = client.readStringUntil('\n');
     Serial.print("Server: ");
     Serial.println(status);
-    if (status.indexOf("200") > 0) {
+    if (status.indexOf("201") > 0) {
       Serial.println("Reading accepted.");
     } else {
       Serial.println("Unexpected response, check backend logs.");

@@ -98,3 +98,10 @@ build/
 # Misc
 *.bak
 *.swp
+
+# Local secrets and data
+.venv/
+hardware/processing/secrets.h
+*.db-journal
+.pytest_cache/
+!.env.example

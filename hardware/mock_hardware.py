@@ -1,51 +1,34 @@
-import requests
-import time
+"""Pretend to be one sensor, so live mode can be tried without an Arduino.
+
+    python run.py --live --new-key 1
+    python hardware/mock_hardware.py --key THE_KEY
+"""
+import argparse
+import json
 import random
-import uuid
+import time
+import urllib.error
+import urllib.request
 
-# Configuration
-BACKEND_URL = "http://127.0.0.1:8000/readings/"
-SLEEP_INTERVAL = 10 # Send data every 10 seconds
+parser = argparse.ArgumentParser()
+parser.add_argument("--key", required=True)
+parser.add_argument("--url", default="http://127.0.0.1:5102/readings")
+parser.add_argument("--every", type=float, default=10, help="seconds between readings")
+parser.add_argument("--count", type=int, default=0, help="stop after this many, 0 for never")
+args = parser.parse_args()
 
-# Generate 4 static UUIDs to represent our 4 physical zones/sensors
-# We keep these static so the frontend can group data by zone
-ZONES = {
-    # "Zone 1 (Arduino)": "950b5dd5-c2e6-4aeb-b2d0-8cf5b89c033e",
-    "Zone 2 (Mock)": "03256848-ddcf-4e66-b122-30a4a0af27ac",
-    "Zone 3 (Mock)": "4084dce6-1537-45e7-a435-05479b6c5263",
-    "Zone 4 (Mock)": "f65f9eda-4f72-4273-bc83-014c6fc3a7d7",
-    "Zone 5 (Mock)": "27b29098-ce21-4b11-b7e5-69d21fe96c92",
-    "Zone 6 (Mock)": "ac02134e-594b-403f-a49d-164d04393b60",
-    "Zone 7 (Mock)": "a72aa36a-757b-4132-b710-9dafb93ff030",
-    "Zone 8 (Mock)": "b8a51a6b-e674-42c8-bdf6-029aa5e30c94",
-    "Zone 9 (Mock)": "e6e36356-163d-4d79-ad3b-9a195cd6d5b8",
-}
-
-def generate_mock_data():
-    """Generates a random payload matching your ReadingCreate schema"""
-    print("🌱 Starting Orchard Mock Hardware...")
-    
-    while True:
-        for zone_name, plot_id in ZONES.items():
-            # Generate random realistic data
-            payload = {
-                "plot_id": plot_id,
-                "moisture": random.randint(10, 95),
-                "light": random.randint(200, 800) 
-            }
-
-            try:
-                response = requests.post(BACKEND_URL, json=payload)
-                if response.status_code == 200:
-                    print(f"✅ Sent data for {zone_name}: {payload}")
-                else:
-                    print(f"⚠️ Failed to send {zone_name}. Status: {response.status_code}. Response: {response.text}")
-            except requests.exceptions.ConnectionError:
-                print("❌ Connection refused. Is your FastAPI backend running?")
-
-        print(f"Sleeping for {SLEEP_INTERVAL} seconds...\n")
-        time.sleep(SLEEP_INTERVAL)
-
-if __name__ == "__main__":
-    # To test this, make sure your FastAPI app is running first!
-    generate_mock_data()
+moisture, sent = 80.0, 0
+while not args.count or sent < args.count:
+    if sent:
+        time.sleep(args.every)
+    moisture = max(5, moisture - random.uniform(0, 1.5))  # dries out a little each time
+    body = json.dumps({"moisture": round(moisture, 1), "light": random.randint(200, 800)}).encode()
+    request = urllib.request.Request(args.url, body, {"Content-Type": "application/json", "X-API-Key": args.key})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            print(response.read().decode())
+    except urllib.error.HTTPError as error:
+        print(f"Refused with {error.code}: {error.read().decode()}")
+    except urllib.error.URLError:
+        print("No answer. Is GreenField running with --live?")
+    sent += 1
