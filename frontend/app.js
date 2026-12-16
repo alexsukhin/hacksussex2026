@@ -126,11 +126,11 @@ function calculation(f, c) {
   });
 
   return `<table class="sum">
-    ${row('Short of full this morning', `${lastRead(f)}, ${fmt(f.moisture)}% of ${fmt(c.usable_mm)} mm left`, `${fmt(c.short_mm)} mm`)}
+    ${row('Short of full this morning', `${lastRead(f)}, ${fmt(f.moisture, 1)}% of ${fmt(c.usable_mm, 1)} mm left`, `${fmt(c.short_mm, 1)} mm`)}
     ${row('The crop will use today', `${fmt(c.et0_mm, 1)} mm for grass, times ${fmt(c.kc, 2)} for this crop`, `${fmt(c.et0_mm * c.kc, 1)} mm`)}
-    ${row('The crop starts to suffer at', '', `${fmt(c.limit_mm)} mm short`)}
-    ${row('Useful rain in three days', 'light showers dry off, so they do not count', `${fmt(c.rain_mm)} mm`)}
-    ${row(due ? 'Water now' : 'No water today', due ? `${fmt(c.volume_m3)} m³, allowing for 25% lost by the sprinklers` : '', due ? `${fmt(c.apply_mm)} mm` : '', 'total')}
+    ${row('The crop starts to suffer at', '', `${fmt(c.limit_mm, 1)} mm short`)}
+    ${row('Useful rain in three days', 'light showers dry off, so they do not count', `${fmt(c.rain_mm, 1)} mm`)}
+    ${row(due ? 'Water now' : 'No water today', due ? `${fmt(c.volume_m3)} m³, allowing for 25% lost by the sprinklers` : '', due ? `${fmt(c.apply_mm, 1)} mm` : '', 'total')}
   </table>
   ${why && `<p>${why}</p>`}
   <table class="sum forecast">
